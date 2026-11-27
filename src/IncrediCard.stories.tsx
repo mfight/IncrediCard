@@ -1431,6 +1431,93 @@ export const SideTurnsTheCard: Story = {
   },
 };
 
+// The flip runs in full while the tilt keeps changing. A live sensor writes
+// the tilt every frame; a tracking pointer does too, with the tilt's
+// transition turned off. Neither may restart the turn or make it snap. The
+// writer here stands in for both, on a card without `tilt`, so it's the
+// only one writing: the sensor for the turn to the back, the pointer for
+// the turn back to the front.
+export const FlipIgnoresLiveTilt: Story = {
+  tags: ["!dev"],
+  args: { id: "story-flip-live-tilt", tilt: false, defaultValue: FILLED },
+  render: (args) => <SideHarness {...args} initialSide="front" />,
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const card = document.getElementById(args.id!)!.querySelector<HTMLElement>("[data-face-layout]")!;
+    const flipper = card.querySelector<HTMLElement>('[class*="flipContainer"]')!;
+    const leaner = card.querySelector<HTMLElement>('[class*="tiltContainer"]')!;
+    // The turn's own angle, from the flip container's computed rotateY.
+    const flipAngle = () => {
+      const m = new DOMMatrixReadOnly(getComputedStyle(flipper).transform);
+      return (Math.atan2(-m.m13, m.m11) * 180) / Math.PI;
+    };
+
+    let writing = true;
+    let frame = 0;
+    const write = () => {
+      if (!writing) return;
+      const t = performance.now() / 120;
+      card.style.setProperty("--incredicard-tilt-x", `${Math.sin(t) * 10}deg`);
+      card.style.setProperty("--incredicard-tilt-y", `${Math.cos(t) * 10}deg`);
+      frame = requestAnimationFrame(write);
+    };
+
+    // Turns the card with the writer running, sampling the turn every frame
+    // for 600ms. Angles are unwrapped from where the turn starts, so a turn
+    // is 0 to 180 whichever side it starts from.
+    async function turn(button: string) {
+      const samples: { at: number; angle: number }[] = [];
+      const transitions = new Set<Animation>();
+      let sampling = true;
+      let last = flipAngle();
+      let turned = 0;
+      const start = performance.now();
+      const sample = () => {
+        if (!sampling) return;
+        const raw = flipAngle();
+        // The shortest way from the last reading, so crossing atan2's
+        // ±180 seam doesn't read as a jump.
+        turned += ((raw - last + 540) % 360) - 180;
+        last = raw;
+        samples.push({ at: performance.now() - start, angle: turned });
+        for (const animation of flipper.getAnimations()) transitions.add(animation);
+        requestAnimationFrame(sample);
+      };
+      await userEvent.click(canvas.getByRole("button", { name: button }));
+      sample();
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      sampling = false;
+
+      // The tilt really was live through the turn.
+      expect(getComputedStyle(leaner).transform).not.toBe("none");
+      // One transition, start to finish. Each tilt write restarting the
+      // turn would show up as another; a turn that snapped, as none.
+      expect(transitions.size).toBe(1);
+      // It animated rather than snapping: some frame caught it mid-turn.
+      expect(samples.some(({ angle }) => angle > 10 && angle < 170)).toBe(true);
+      // It never went back on itself, which is what a restarted turn does.
+      for (let i = 1; i < samples.length; i++) {
+        expect(samples[i].angle).toBeGreaterThanOrEqual(samples[i - 1].angle - 0.5);
+      }
+      // It landed on time: 280ms, with room for a slow frame.
+      const landed = samples.find(({ angle }) => angle > 179.5);
+      expect(landed).toBeDefined();
+      expect(landed!.at).toBeLessThan(450);
+    }
+
+    try {
+      write();
+      await turn("Set side to back");
+      card.setAttribute("data-tilt-tracking", "");
+      await turn("Set side to front");
+    } finally {
+      writing = false;
+      cancelAnimationFrame(frame);
+      card.removeAttribute("data-tilt-tracking");
+    }
+  },
+};
+
 // A `side` given at mount shows from the first paint, unreported.
 export const SideAtMount: Story = {
   tags: ["!dev"],

@@ -295,161 +295,163 @@ export function IncrediCardEmbeddedFace({
       onClick={onCardClick ? handleFaceClick : undefined}
       ref={mergeRefs(chipLightRef, tiltRef, zoomFitRef)}
     >
-      <div
-        className={styles.flipContainer}
-        // On this element rather than `.faceWrapper`: the tilt hook
-        // writes --incredicard-tilt-x/-y onto the wrapper imperatively, and
-        // keeping React's own style object off that element avoids any
-        // question of the two clobbering each other.
-        style={{ "--incredicard-flip-angle": `${flipAngleDeg}deg` } as React.CSSProperties}
-      >
-        <div ref={frontRef} className={classNames(styles.face, styles.front)}>
-          {glassBackdrop ? <IncrediCardBackdropCopy backdrop={glassBackdrop} /> : null}
-          {processing ? <IncrediCardSpinner /> : null}
-          {/* Front only, unlike the spinner, which is on both. Two
-              reasons, and the first is NOT that the back is mirrored --
-              it is not; `.back`'s own rotateY(180deg) cancels the flip
-              container's, so the back reads normally when facing you.
-              Rather: a second label would be redundant with the one the
-              viewer just saw, and under reduced motion -- where a still
-              card most needs the words -- the flip loop is skipped
-              entirely, so the front is the only side ever shown. */}
-          {processing ? (
-            <span className={styles.processingLabel} aria-hidden="true">
-              {processingLabel}
-            </span>
-          ) : null}
-          {holofoil ? <IncrediCardHologram /> : null}
-          <div className={styles.topRow}>
-            <span className={styles.chipOffset}>
-              <IncrediCardChip reflection={lightingEffects} />
-            </span>
-            {/* The top-right corner is intentionally empty: the
-                mark or name in the bottom-right corner already
-                identifies the network. The chip is all this row
-                carries. */}
-          </div>
-          {/* Grouped with the number; see .numberGroup in
-              IncrediCardFace.module.scss for why (Amex's real
-              front-printed CVC sits snugly right above the number, not
-              spaced apart by .face's space-between rhythm).
+      <div className={styles.tiltContainer}>
+        <div
+          className={styles.flipContainer}
+          // On this element rather than `.faceWrapper`: the tilt hook
+          // writes --incredicard-tilt-x/-y onto the wrapper imperatively, and
+          // keeping React's own style object off that element avoids any
+          // question of the two clobbering each other.
+          style={{ "--incredicard-flip-angle": `${flipAngleDeg}deg` } as React.CSSProperties}
+        >
+          <div ref={frontRef} className={classNames(styles.face, styles.front)}>
+            {glassBackdrop ? <IncrediCardBackdropCopy backdrop={glassBackdrop} /> : null}
+            {processing ? <IncrediCardSpinner /> : null}
+            {/* Front only, unlike the spinner, which is on both. Two
+                reasons, and the first is NOT that the back is mirrored --
+                it is not; `.back`'s own rotateY(180deg) cancels the flip
+                container's, so the back reads normally when facing you.
+                Rather: a second label would be redundant with the one the
+                viewer just saw, and under reduced motion -- where a still
+                card most needs the words -- the flip loop is skipped
+                entirely, so the front is the only side ever shown. */}
+            {processing ? (
+              <span className={styles.processingLabel} aria-hidden="true">
+                {processingLabel}
+              </span>
+            ) : null}
+            {holofoil ? <IncrediCardHologram /> : null}
+            <div className={styles.topRow}>
+              <span className={styles.chipOffset}>
+                <IncrediCardChip reflection={lightingEffects} />
+              </span>
+              {/* The top-right corner is intentionally empty: the
+                  mark or name in the bottom-right corner already
+                  identifies the network. The chip is all this row
+                  carries. */}
+            </div>
+            {/* Grouped with the number; see .numberGroup in
+                IncrediCardFace.module.scss for why (Amex's real
+                front-printed CVC sits snugly right above the number, not
+                spaced apart by .face's space-between rhythm).
 
-              This group is rendered UNCONDITIONALLY, with an empty
-              placeholder standing in for the CVC row whenever there
-              isn't a front-printed one. Only Amex prints its security
-              code on the front; without the placeholder, every other
-              network -- and the unrevealed card, which does not yet
-              know its network -- would skip this row and sit higher up
-              the card. Reserving the row always makes one set of field
-              positions serve every network, and means the number does
-              not shift when detection resolves (or changes) underneath
-              it. The reserved layout matches Amex, since it is the one
-              with the most on the card. */}
-          <div className={styles.numberGroup}>
-            <div className={styles.frontCvcRow}>
-              {revealed && cvcOnFront ? (
-                <div className={classNames(styles.cvcSlot, styles.slotRevealed)}>
+                This group is rendered UNCONDITIONALLY, with an empty
+                placeholder standing in for the CVC row whenever there
+                isn't a front-printed one. Only Amex prints its security
+                code on the front; without the placeholder, every other
+                network -- and the unrevealed card, which does not yet
+                know its network -- would skip this row and sit higher up
+                the card. Reserving the row always makes one set of field
+                positions serve every network, and means the number does
+                not shift when detection resolves (or changes) underneath
+                it. The reserved layout matches Amex, since it is the one
+                with the most on the card. */}
+            <div className={styles.numberGroup}>
+              <div className={styles.frontCvcRow}>
+                {revealed && cvcOnFront ? (
+                  <div className={classNames(styles.cvcSlot, styles.slotRevealed)}>
+                    {cvcSizers}
+                    {cvcField}
+                  </div>
+                ) : (
+                  <div
+                    className={classNames(styles.cvcSlot, styles.slotPlaceholder)}
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+              <div className={styles.numberSlot}>{numberField}</div>
+            </div>
+            {revealed ? (
+              // Its own row, between the number and the name below,
+              // matching a real physical card's "Valid Thru" placement.
+              // Expiration comes before Name in DOM order here, so
+              // IncrediCard.tsx's `activeFieldOrder` is layout-aware (see
+              // that file's comment): visual order and Tab order have to
+              // agree in this layout, unlike "stacked"'s decorative
+              // mirror, where nothing is focusable.
+              <div className={classNames(styles.expirationSlot, styles.slotRevealed)}>
+                {expirationField}
+              </div>
+            ) : (
+              // An empty placeholder rather than `null`.
+              // `.face` distributes its rows with `justify-content:
+              // space-between`, so the number's position depends on how
+              // many siblings exist. With Expiration and Name simply
+              // absent before reveal, only two children would be left and
+              // the number would drop to the bottom of the card, then jump
+              // up the instant a valid number revealed the rest. Keeping
+              // the rows present (empty, `aria-hidden`, no field mounted)
+              // makes the flex distribution identical before and after
+              // reveal by construction, rather than by matching a number
+              // against the revealed layout that would silently drift the
+              // next time a row's height changed.
+              <div
+                className={classNames(styles.expirationSlot, styles.slotPlaceholder)}
+                aria-hidden="true"
+              />
+            )}
+            {revealed ? (
+              <div className={classNames(styles.nameSlot, styles.slotRevealed)}>{nameField}</div>
+            ) : (
+              <div
+                className={classNames(styles.nameSlot, styles.slotPlaceholder)}
+                aria-hidden="true"
+              />
+            )}
+            {latchedMark?.src ? (
+              // Plain `<img src>`, not `background-image`; see the
+              // identical comment in IncrediCardFace.tsx for why (the
+              // browser's CSS `url()` tokenizer chokes on the literal,
+              // unescaped single quotes Vite's under-4KB SVG inlining
+              // leaves in a raw `data:` URI, which silently breaks the
+              // `style` property-setter path React uses; `src` has no such
+              // parsing step). `alt=""` rather than `aria-hidden`: unlike
+              // IncrediCardFace, which is aria-hidden at its root, this
+              // component's real fields ARE accessible content, and an
+              // empty `alt` is the standard way to mark an `<img>` as
+              // decorative. next/image would also pull a Next.js
+              // dependency into this otherwise framework-portable
+              // component.
+              <img
+                className={classNames(
+                  styles.acceptanceMark,
+                  // Kept mounted with its last mark so it can fade out; see
+                  // the latch above.
+                  !networkMark && styles.acceptanceMarkHidden,
+                )}
+                src={latchedMark.src}
+                alt=""
+              />
+            ) : latchedMark ? (
+              // Decorative, like the image above, which has an empty `alt`.
+              <span
+                className={classNames(
+                  styles.acceptanceMark,
+                  styles.networkName,
+                  !networkMark && styles.acceptanceMarkHidden,
+                )}
+                aria-hidden="true"
+              >
+                {latchedMark.name}
+              </span>
+            ) : null}
+            {gloss ? <IncrediCardGloss /> : null}
+          </div>
+          <div ref={backRef} className={classNames(styles.face, styles.back)}>
+            {glassBackdrop ? <IncrediCardBackdropCopy backdrop={glassBackdrop} /> : null}
+            {processing ? <IncrediCardSpinner /> : null}
+            <div className={styles.magstripe} aria-hidden="true" />
+            {revealed && !cvcOnFront ? (
+              <div className={styles.signatureRow}>
+                <div className={styles.cvcSlot}>
                   {cvcSizers}
                   {cvcField}
                 </div>
-              ) : (
-                <div
-                  className={classNames(styles.cvcSlot, styles.slotPlaceholder)}
-                  aria-hidden="true"
-                />
-              )}
-            </div>
-            <div className={styles.numberSlot}>{numberField}</div>
-          </div>
-          {revealed ? (
-            // Its own row, between the number and the name below,
-            // matching a real physical card's "Valid Thru" placement.
-            // Expiration comes before Name in DOM order here, so
-            // IncrediCard.tsx's `activeFieldOrder` is layout-aware (see
-            // that file's comment): visual order and Tab order have to
-            // agree in this layout, unlike "stacked"'s decorative
-            // mirror, where nothing is focusable.
-            <div className={classNames(styles.expirationSlot, styles.slotRevealed)}>
-              {expirationField}
-            </div>
-          ) : (
-            // An empty placeholder rather than `null`.
-            // `.face` distributes its rows with `justify-content:
-            // space-between`, so the number's position depends on how
-            // many siblings exist. With Expiration and Name simply
-            // absent before reveal, only two children would be left and
-            // the number would drop to the bottom of the card, then jump
-            // up the instant a valid number revealed the rest. Keeping
-            // the rows present (empty, `aria-hidden`, no field mounted)
-            // makes the flex distribution identical before and after
-            // reveal by construction, rather than by matching a number
-            // against the revealed layout that would silently drift the
-            // next time a row's height changed.
-            <div
-              className={classNames(styles.expirationSlot, styles.slotPlaceholder)}
-              aria-hidden="true"
-            />
-          )}
-          {revealed ? (
-            <div className={classNames(styles.nameSlot, styles.slotRevealed)}>{nameField}</div>
-          ) : (
-            <div
-              className={classNames(styles.nameSlot, styles.slotPlaceholder)}
-              aria-hidden="true"
-            />
-          )}
-          {latchedMark?.src ? (
-            // Plain `<img src>`, not `background-image`; see the
-            // identical comment in IncrediCardFace.tsx for why (the
-            // browser's CSS `url()` tokenizer chokes on the literal,
-            // unescaped single quotes Vite's under-4KB SVG inlining
-            // leaves in a raw `data:` URI, which silently breaks the
-            // `style` property-setter path React uses; `src` has no such
-            // parsing step). `alt=""` rather than `aria-hidden`: unlike
-            // IncrediCardFace, which is aria-hidden at its root, this
-            // component's real fields ARE accessible content, and an
-            // empty `alt` is the standard way to mark an `<img>` as
-            // decorative. next/image would also pull a Next.js
-            // dependency into this otherwise framework-portable
-            // component.
-            <img
-              className={classNames(
-                styles.acceptanceMark,
-                // Kept mounted with its last mark so it can fade out; see
-                // the latch above.
-                !networkMark && styles.acceptanceMarkHidden,
-              )}
-              src={latchedMark.src}
-              alt=""
-            />
-          ) : latchedMark ? (
-            // Decorative, like the image above, which has an empty `alt`.
-            <span
-              className={classNames(
-                styles.acceptanceMark,
-                styles.networkName,
-                !networkMark && styles.acceptanceMarkHidden,
-              )}
-              aria-hidden="true"
-            >
-              {latchedMark.name}
-            </span>
-          ) : null}
-          {gloss ? <IncrediCardGloss /> : null}
-        </div>
-        <div ref={backRef} className={classNames(styles.face, styles.back)}>
-          {glassBackdrop ? <IncrediCardBackdropCopy backdrop={glassBackdrop} /> : null}
-          {processing ? <IncrediCardSpinner /> : null}
-          <div className={styles.magstripe} aria-hidden="true" />
-          {revealed && !cvcOnFront ? (
-            <div className={styles.signatureRow}>
-              <div className={styles.cvcSlot}>
-                {cvcSizers}
-                {cvcField}
               </div>
-            </div>
-          ) : null}
-          {gloss ? <IncrediCardGloss /> : null}
+            ) : null}
+            {gloss ? <IncrediCardGloss /> : null}
+          </div>
         </div>
       </div>
       {onFlip ? (

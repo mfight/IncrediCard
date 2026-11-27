@@ -38,7 +38,7 @@ export type IncrediCardDragDetail = IncrediCardOffset | null;
 // `--incredicard-chip-light-rotate` is (see that file's comment): CSS `calc()`
 // has no operation converting a plain fraction into a `deg`-typed value,
 // so the conversion has to happen before the value ever becomes a custom
-// property. Read by the `.flipContainer` rule in
+// property. Read by the `.tiltContainer` rule in
 // IncrediCardFace.module.scss and IncrediCardEmbeddedFace.module.scss via
 // ordinary CSS custom-property inheritance--no prop, and no re-render,
 // ever carries the actual angle between components, the same wiring
@@ -119,7 +119,7 @@ export function useIncrediCardTilt(active: boolean, suppressed: boolean) {
       //
       // When changing these signs, check the rendered result (for
       // example, screenshots at forced `-45deg`/`+45deg` values side by
-      // side) rather than `getComputedStyle`: reading `.flipContainer`'s
+      // side) rather than `getComputedStyle`: reading `.tiltContainer`'s
       // `transform` right after setting the property can return a stale
       // or identity value in automated browser harnesses.
       const tiltX = -offsetY * (MAX_TILT_DEG * 2);
@@ -130,8 +130,7 @@ export function useIncrediCardTilt(active: boolean, suppressed: boolean) {
     function clearTilt() {
       // Removing (not zeroing) lets IncrediCardFace.module.scss's
       // `var(--incredicard-tilt-x, 0deg)` fallback take over--and because
-      // `.flipContainer`'s `transform` is already transitioned (the same
-      // property the flip itself animates through), the card eases back
+      // `.tiltContainer`'s `transform` is transitioned, the card eases back
       // to its resting state on pointer exit with no separate exit
       // animation to write.
       el!.style.removeProperty("--incredicard-tilt-x");
@@ -141,25 +140,22 @@ export function useIncrediCardTilt(active: boolean, suppressed: boolean) {
     // Two pieces of machinery for the hover path below, both about WHEN
     // the CSS transition may run.
     //
-    // `data-tilt-tracking` suppresses `.flipContainer`'s 280ms transition
+    // `data-tilt-tracking` suppresses `.tiltContainer`'s 280ms transition
     // while a pointer is actively driving the card. That transition is
-    // for the flip and for easing back to rest; applied to continuous
-    // tracking it fights the motion instead of smoothing it, badly enough
-    // in desktop Safari that the card barely moves until the pointer
-    // stops. See the `[data-tilt-tracking]` rule's comment in the face
-    // stylesheets for details.
+    // for easing back to rest; applied to continuous tracking it fights
+    // the motion instead of smoothing it, badly enough in desktop Safari
+    // that the card barely moves until the pointer stops. See the
+    // `[data-tilt-tracking]` rule's comment in the face stylesheets for
+    // details. The flip is a separate element with its own transition, so
+    // a turn while the pointer is moving (the flip control sits on the
+    // card) runs in full; no flip state has to be plumbed in here.
     //
-    // Tracking ends when the easing loop CONVERGES, not on pointer exit,
-    // which is what removes the need to coordinate with the flip. The
-    // flip control sits on the card, so "flip while the pointer is over
-    // it" is the normal case, not an edge case -- but a click happens
-    // when the pointer has stopped, by which time the loop has converged
-    // and the transition is back. No flip state has to be plumbed in
-    // here. An idle timer is the wrong release: it can restore the
-    // transition while the ease is still running, and the two then fight
-    // over the same property, which is exactly the problem this exists to
-    // prevent. Convergence is the honest definition of "no longer
-    // tracking" because it is exactly when JS stops writing.
+    // Tracking ends when the easing loop CONVERGES, not on pointer exit.
+    // An idle timer is the wrong release: it can restore the transition
+    // while the ease is still running, and the two then fight over the
+    // same property, which is exactly the problem this exists to prevent.
+    // Convergence is the honest definition of "no longer tracking" because
+    // it is exactly when JS stops writing.
     function beginTracking() {
       el!.setAttribute("data-tilt-tracking", "");
     }
@@ -370,7 +366,7 @@ export function useIncrediCardTilt(active: boolean, suppressed: boolean) {
           // Already released, or the pointer is gone. Either is fine.
         }
         // Hand the properties back. If orientation is live it writes again
-        // within a frame; if not, `.flipContainer`'s existing transform
+        // within a frame; if not, `.tiltContainer`'s transform
         // transition eases the card back to flat, the same way the hover
         // path's `pointerleave` does.
         clearTilt();

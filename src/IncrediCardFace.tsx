@@ -287,58 +287,172 @@ export function IncrediCardFace({
       onClick={onCardClick || onFieldClick ? handleClick : undefined}
       onMouseDown={onFieldClick ? handleMouseDown : undefined}
     >
-      <div
-        className={styles.flipContainer}
-        // On this element rather than `.faceWrapper`: the tilt hook
-        // writes --incredicard-tilt-x/-y onto the wrapper imperatively, and
-        // keeping React's own style object off that element avoids any
-        // question of the two clobbering each other.
-        style={{ "--incredicard-flip-angle": `${flipAngleDeg}deg` } as React.CSSProperties}
-      >
-        <div className={classNames(styles.face, styles.front)} data-side="front">
-          {glassBackdrop ? <IncrediCardBackdropCopy backdrop={glassBackdrop} /> : null}
-          {processing ? <IncrediCardSpinner /> : null}
-          {/* Front only, unlike the spinner, which is on both. Two
-              reasons, and the first is NOT that the back is mirrored --
-              it is not; `.back`'s own rotateY(180deg) cancels the flip
-              container's, so the back reads normally when facing you.
-              Rather: a second label would be redundant with the one the
-              viewer just saw, and under reduced motion -- where a still
-              card most needs the words -- the flip loop is skipped
-              entirely, so the front is the only side ever shown. */}
-          {processing ? (
-            <span className={styles.processingLabel} aria-hidden="true">
-              {processingLabel}
-            </span>
-          ) : null}
-          {holofoil ? <IncrediCardHologram /> : null}
-          <div className={styles.topRow}>
-            <span className={styles.chipOffset}>
-              <IncrediCardChip reflection={lightingEffects} />
-            </span>
-            {/* The top-right corner is intentionally empty: the
-                mark or name in the bottom-right corner already
-                identifies the network. The chip is all this row
-                carries. */}
-          </div>
-          {/* Grouped with the number (a shared small gap, not .face's
-              space-between rhythm) so the CVC sits snugly right above the
-              number, Amex's real front-of-card printed position, rather
-              than evenly spaced across the whole card height as a 4th
-              space-between row would.
+      <div className={styles.tiltContainer}>
+        <div
+          className={styles.flipContainer}
+          // On this element rather than `.faceWrapper`: the tilt hook
+          // writes --incredicard-tilt-x/-y onto the wrapper imperatively, and
+          // keeping React's own style object off that element avoids any
+          // question of the two clobbering each other.
+          style={{ "--incredicard-flip-angle": `${flipAngleDeg}deg` } as React.CSSProperties}
+        >
+          <div className={classNames(styles.face, styles.front)} data-side="front">
+            {glassBackdrop ? <IncrediCardBackdropCopy backdrop={glassBackdrop} /> : null}
+            {processing ? <IncrediCardSpinner /> : null}
+            {/* Front only, unlike the spinner, which is on both. Two
+                reasons, and the first is NOT that the back is mirrored --
+                it is not; `.back`'s own rotateY(180deg) cancels the flip
+                container's, so the back reads normally when facing you.
+                Rather: a second label would be redundant with the one the
+                viewer just saw, and under reduced motion -- where a still
+                card most needs the words -- the flip loop is skipped
+                entirely, so the front is the only side ever shown. */}
+            {processing ? (
+              <span className={styles.processingLabel} aria-hidden="true">
+                {processingLabel}
+              </span>
+            ) : null}
+            {holofoil ? <IncrediCardHologram /> : null}
+            <div className={styles.topRow}>
+              <span className={styles.chipOffset}>
+                <IncrediCardChip reflection={lightingEffects} />
+              </span>
+              {/* The top-right corner is intentionally empty: the
+                  mark or name in the bottom-right corner already
+                  identifies the network. The chip is all this row
+                  carries. */}
+            </div>
+            {/* Grouped with the number (a shared small gap, not .face's
+                space-between rhythm) so the CVC sits snugly right above the
+                number, Amex's real front-of-card printed position, rather
+                than evenly spaced across the whole card height as a 4th
+                space-between row would.
 
-              Rendered UNCONDITIONALLY, with an invisible placeholder
-              standing in for the CVC row when there is no front-printed
-              one, exactly as the floating layout does. Only Amex prints
-              its code on the front; if every other network skipped this
-              row, the number would sit higher up the card and this
-              decorative face would disagree with the floating face about
-              where the number, expiration and name belong. Reserving the
-              row always is what makes one set of positions serve both
-              layouts. */}
-          <div className={styles.numberGroup}>
-            <div className={styles.frontCvcRow}>
-              {showCvcOnFront ? (
+                Rendered UNCONDITIONALLY, with an invisible placeholder
+                standing in for the CVC row when there is no front-printed
+                one, exactly as the floating layout does. Only Amex prints
+                its code on the front; if every other network skipped this
+                row, the number would sit higher up the card and this
+                decorative face would disagree with the floating face about
+                where the number, expiration and name belong. Reserving the
+                row always is what makes one set of positions serve both
+                layouts. */}
+            <div className={styles.numberGroup}>
+              <div className={styles.frontCvcRow}>
+                {showCvcOnFront ? (
+                  <span
+                    className={classNames(
+                      styles.cvc,
+                      cvcInvalid && styles.invalidRegion,
+                    )}
+                    data-field="cvc"
+                  >
+                    {cvcContents}
+                  </span>
+                ) : (
+                  // The SAME element and the SAME content as the real one
+                  // above, merely invisible. A derived equivalent height
+                  // would come out 2px short, because this box's height
+                  // comes from its own glyphs' line box;
+                  // `visibility: hidden` makes the match exact by
+                  // construction rather than by arithmetic.
+                  <span
+                    className={classNames(styles.cvc, styles.cvcPlaceholder)}
+                    aria-hidden="true"
+                  >
+                    {cvcContents}
+                  </span>
+                )}
+              </div>
+              <div
+                className={classNames(
+                  styles.number,
+                  numberInvalid && styles.invalidRegion,
+                )}
+                data-field="number"
+              >
+                {numberDisplay}
+              </div>
+            </div>
+            {revealed ? (
+              // Its own row, between the number and the name below,
+              // matching a real physical card's "Valid Thru" placement.
+              <span
+                className={classNames(
+                  styles.expiration,
+                  expirationInvalid && styles.invalidRegion,
+                )}
+                data-field="expiration"
+              >
+                {expirationDisplay || expirationPlaceholder}
+              </span>
+            ) : (
+              // An invisible stand-in before reveal, for the same reason
+              // as the floating layout's placeholder rows. Without it this
+              // row would be absent, leaving the decorative face with two
+              // flex items instead of four and dropping the number to the
+              // bottom of the card.
+              <span className={classNames(styles.expiration, styles.rowPlaceholder)} aria-hidden="true">
+                {expirationPlaceholder}
+              </span>
+            )}
+            {revealed ? (
+              <span
+                className={classNames(
+                  styles.name,
+                  nameInvalid && styles.invalidRegion,
+                )}
+                data-field="name"
+              >
+                {cardholderNameDisplay}
+              </span>
+            ) : (
+              <span className={classNames(styles.name, styles.rowPlaceholder)} aria-hidden="true">
+                &nbsp;
+              </span>
+            )}
+            {latchedMark?.src ? (
+              // Plain `<img src>`, not a `background-image`. Vite inlines
+              // an app's small images (under its 4KB threshold) as raw,
+              // non-base64 `data:image/svg+xml,...` URIs that keep the
+              // source SVG's literal single quotes (`width='70'`, etc.)
+              // unescaped. Assigning that string to
+              // `element.style.backgroundImage` (the mechanism React uses
+              // for a `style` object) then silently fails: the browser's
+              // CSS `url()` tokenizer chokes on the embedded quotes and the
+              // property setter no-ops rather than throwing, so the image
+              // never renders and nothing is logged. `src` has no such
+              // parsing step. next/image would pull a Next.js dependency
+              // into this otherwise framework-portable component.
+              <img
+                className={classNames(
+                  styles.acceptanceMark,
+                  // Kept mounted with its last mark so it can fade out; see
+                  // the latch above.
+                  !networkMark && styles.acceptanceMarkHidden,
+                )}
+                src={latchedMark.src}
+                alt=""
+              />
+            ) : latchedMark ? (
+              <span
+                className={classNames(
+                  styles.acceptanceMark,
+                  styles.networkName,
+                  !networkMark && styles.acceptanceMarkHidden,
+                )}
+              >
+                {latchedMark.name}
+              </span>
+            ) : null}
+            {gloss ? <IncrediCardGloss /> : null}
+          </div>
+          <div className={classNames(styles.face, styles.back)} data-side="back">
+            {glassBackdrop ? <IncrediCardBackdropCopy backdrop={glassBackdrop} /> : null}
+            {processing ? <IncrediCardSpinner /> : null}
+            <div className={styles.magstripe} />
+            {showCvcOnBack ? (
+              <div className={styles.signatureRow}>
                 <span
                   className={classNames(
                     styles.cvc,
@@ -348,122 +462,10 @@ export function IncrediCardFace({
                 >
                   {cvcContents}
                 </span>
-              ) : (
-                // The SAME element and the SAME content as the real one
-                // above, merely invisible. A derived equivalent height
-                // would come out 2px short, because this box's height
-                // comes from its own glyphs' line box;
-                // `visibility: hidden` makes the match exact by
-                // construction rather than by arithmetic.
-                <span
-                  className={classNames(styles.cvc, styles.cvcPlaceholder)}
-                  aria-hidden="true"
-                >
-                  {cvcContents}
-                </span>
-              )}
-            </div>
-            <div
-              className={classNames(
-                styles.number,
-                numberInvalid && styles.invalidRegion,
-              )}
-              data-field="number"
-            >
-              {numberDisplay}
-            </div>
+              </div>
+            ) : null}
+            {gloss ? <IncrediCardGloss /> : null}
           </div>
-          {revealed ? (
-            // Its own row, between the number and the name below,
-            // matching a real physical card's "Valid Thru" placement.
-            <span
-              className={classNames(
-                styles.expiration,
-                expirationInvalid && styles.invalidRegion,
-              )}
-              data-field="expiration"
-            >
-              {expirationDisplay || expirationPlaceholder}
-            </span>
-          ) : (
-            // An invisible stand-in before reveal, for the same reason
-            // as the floating layout's placeholder rows. Without it this
-            // row would be absent, leaving the decorative face with two
-            // flex items instead of four and dropping the number to the
-            // bottom of the card.
-            <span className={classNames(styles.expiration, styles.rowPlaceholder)} aria-hidden="true">
-              {expirationPlaceholder}
-            </span>
-          )}
-          {revealed ? (
-            <span
-              className={classNames(
-                styles.name,
-                nameInvalid && styles.invalidRegion,
-              )}
-              data-field="name"
-            >
-              {cardholderNameDisplay}
-            </span>
-          ) : (
-            <span className={classNames(styles.name, styles.rowPlaceholder)} aria-hidden="true">
-              &nbsp;
-            </span>
-          )}
-          {latchedMark?.src ? (
-            // Plain `<img src>`, not a `background-image`. Vite inlines
-            // an app's small images (under its 4KB threshold) as raw,
-            // non-base64 `data:image/svg+xml,...` URIs that keep the
-            // source SVG's literal single quotes (`width='70'`, etc.)
-            // unescaped. Assigning that string to
-            // `element.style.backgroundImage` (the mechanism React uses
-            // for a `style` object) then silently fails: the browser's
-            // CSS `url()` tokenizer chokes on the embedded quotes and the
-            // property setter no-ops rather than throwing, so the image
-            // never renders and nothing is logged. `src` has no such
-            // parsing step. next/image would pull a Next.js dependency
-            // into this otherwise framework-portable component.
-            <img
-              className={classNames(
-                styles.acceptanceMark,
-                // Kept mounted with its last mark so it can fade out; see
-                // the latch above.
-                !networkMark && styles.acceptanceMarkHidden,
-              )}
-              src={latchedMark.src}
-              alt=""
-            />
-          ) : latchedMark ? (
-            <span
-              className={classNames(
-                styles.acceptanceMark,
-                styles.networkName,
-                !networkMark && styles.acceptanceMarkHidden,
-              )}
-            >
-              {latchedMark.name}
-            </span>
-          ) : null}
-          {gloss ? <IncrediCardGloss /> : null}
-        </div>
-        <div className={classNames(styles.face, styles.back)} data-side="back">
-          {glassBackdrop ? <IncrediCardBackdropCopy backdrop={glassBackdrop} /> : null}
-          {processing ? <IncrediCardSpinner /> : null}
-          <div className={styles.magstripe} />
-          {showCvcOnBack ? (
-            <div className={styles.signatureRow}>
-              <span
-                className={classNames(
-                  styles.cvc,
-                  cvcInvalid && styles.invalidRegion,
-                )}
-                data-field="cvc"
-              >
-                {cvcContents}
-              </span>
-            </div>
-          ) : null}
-          {gloss ? <IncrediCardGloss /> : null}
         </div>
       </div>
     </div>

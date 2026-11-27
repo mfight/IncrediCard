@@ -23,7 +23,6 @@ import {
   createContext,
   useContext,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -33,10 +32,6 @@ import { IncrediCard } from "../src";
 import { useMotionMode, useSensorLive } from "./motion";
 
 const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex], [contenteditable]";
-
-// How long a card goes without the stage's pointer when it turns over: the
-// card's 280ms flip, plus a little. See LiveCard's flip effect.
-const FLIP_PAUSE_MS = 360;
 
 type Point = { x: number; y: number } | null;
 type Listener = (point: Point) => void;
@@ -200,9 +195,6 @@ export function LiveCard({ className, position, reach = 0.8, children, ...cardPr
   const contactRef = useRef<"mouse" | "touch" | null>(null);
   // Where the replayed finger pressed, in the page's coordinates.
   const pressRef = useRef({ x: 0, y: 0 });
-  const pausedUntilRef = useRef(0);
-  // True from a flip until the card has its tilt back (see the flip effect).
-  const turningRef = useRef(false);
 
   // The card's own pointer listeners sit on the face wrapper, the one element
   // in either layout carrying `data-face-layout`. Looked up each time, since a
@@ -225,7 +217,6 @@ export function LiveCard({ className, position, reach = 0.8, children, ...cardPr
         leave();
         return;
       }
-      if (performance.now() < pausedUntilRef.current || turningRef.current) return;
       const rect = el.getBoundingClientRect();
       if (mode === "pointer") {
         contactRef.current = "mouse";
@@ -266,53 +257,6 @@ export function LiveCard({ className, position, reach = 0.8, children, ...cardPr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subscribe, reach, mode]);
 
-  // While a pointer is driving the tilt, the card turns its flip animation
-  // off so the two don't fight, and the stage's idle path never stops moving.
-  // So when the side changes, the card goes without the stage's pointer for
-  // the length of the flip: it eases flat and turns over, then picks the
-  // pointer up again. Before paint, in the same commit as the new side:
-  // after it, the turn would already have been drawn without its animation.
-  //
-  // The phone's tilt doesn't stop either, and it writes the same transform
-  // the flip animates, restarting the flip's easing on every reading. So
-  // wherever the card is listening to it, the card's tilt is off for the
-  // flip too, and comes back measured from wherever the phone is then, with
-  // no jump. That includes "Follow device tilt" switched off: the lifted
-  // finger would otherwise hand the tilt back to the phone mid-flip. The
-  // stage waits until the card's tilt is back, so a press isn't sent to a
-  // card that isn't listening for one.
-  const { side } = cardProps;
-  const lastSideRef = useRef(side);
-  const [shownSide, setShownSide] = useState(side);
-  const [turning, setTurning] = useState(false);
-  if (side !== shownSide) {
-    setShownSide(side);
-    if (sensorLive) setTurning(true);
-  }
-  useLayoutEffect(() => {
-    if (side === lastSideRef.current) return;
-    lastSideRef.current = side;
-    pausedUntilRef.current = performance.now() + FLIP_PAUSE_MS;
-    leave();
-    if (sensorLive) {
-      turningRef.current = true;
-      // Now, before paint, rather than when the card's own effect lets go
-      // of the tilt just after it.
-      const el = face();
-      el?.style.removeProperty("--incredicard-tilt-x");
-      el?.style.removeProperty("--incredicard-tilt-y");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [side]);
-  useEffect(() => {
-    // After the card's own effects in this commit, so its tilt is listening
-    // again before the stage resumes.
-    turningRef.current = turning;
-    if (!turning) return;
-    const timer = window.setTimeout(() => setTurning(false), FLIP_PAUSE_MS);
-    return () => window.clearTimeout(timer);
-  }, [turning]);
-
   // Out of the tab order, including fields that appear later (the card
   // reveals the rest once the number is valid) and anything re-rendered.
   useEffect(() => {
@@ -339,7 +283,7 @@ export function LiveCard({ className, position, reach = 0.8, children, ...cardPr
     >
       {/* No flip control: nobody can press it here. The page turns the
           card with `side` instead. */}
-      <IncrediCard autoComplete={false} {...cardProps} {...(asleep ? ASLEEP : turning ? { tilt: false } : {})} flippable={false} />
+      <IncrediCard autoComplete={false} {...cardProps} {...(asleep ? ASLEEP : {})} flippable={false} />
       {children}
     </div>
   );

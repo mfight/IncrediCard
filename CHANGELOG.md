@@ -18,6 +18,10 @@ All notable changes to IncrediCard are recorded here. The format follows [Keep a
 - The package lists a funding link, shown by `npm fund` and on the package's npm page.
 - The Ribbons and Globe cards no longer have a pale blue glow around their edges, which read as a blue cast on dark pages.
 
+### Fixed
+
+- With `tilt`, the card turns over smoothly while the tilt keeps changing. Before, a phone's tilt restarted the turn's animation with every reading, so the turn stuttered and dragged, and a turn while the pointer was still moving over the card snapped instead of animating. The tilt and the turn are now separate rotations, each with its own animation, and the card keeps following the phone or the pointer while it turns. A card at rest looks exactly as before.
+
 ## [0.2.0] - 2026-11-17
 
 ### Added

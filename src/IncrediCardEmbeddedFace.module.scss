@@ -112,49 +112,45 @@
     scale(var(--incredicard-zoom-scale, 1));
 }
 
+// The tilt and the flip as two nested rotations, each with its own
+// transition, so tilt writes never retarget the turn; see
+// IncrediCardFace.module.scss's identical rules for the full reasoning.
+.tiltContainer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  // Outside the flip, so the card leans the same way on either side. Both
+  // custom properties default to `0deg`, so with `tilt` off this is a
+  // no-op.
+  transform: rotateX(var(--incredicard-tilt-x, 0deg)) rotateY(var(--incredicard-tilt-y, 0deg));
+  // Ease-out, because this transition smooths tilt's continuously
+  // retargeted angle and a slow-starting curve would make tilt feel laggy.
+  transition: transform 280ms cubic-bezier(0, 0, 0.2, 1);
+  // Its own GPU compositor layer, so tilt stays smooth over the hologram's
+  // blend layers.
+  will-change: transform;
+
+  // Suppressed while a pointer is tracking, which smooths the value in JS
+  // instead (see useIncrediCardTilt); restored when tracking stops, for the
+  // ease back to rest.
+  :global([data-tilt-tracking]) & {
+    transition: none;
+  }
+
+  @include reduced-motion.reduced-motion {
+    transition: none;
+  }
+}
+
 .flipContainer {
   position: relative;
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  // The cursor tilt composed with the flip on this SAME `transform`; see
-  // IncrediCardFace.module.scss's identical rule for the full reasoning.
-  // Both custom properties default to `0deg`, so with `tilt` off this
-  // is just the flip.
-  transform: rotateX(var(--incredicard-tilt-x, 0deg))
-    rotateY(calc(var(--incredicard-tilt-y, 0deg) + var(--incredicard-flip-angle, 0deg)));
-  // Ease-out, because this transition also smooths tilt's continuously
-  // retargeted angle and a slow-starting curve would make tilt feel
-  // laggy. See IncrediCardFace.module.scss's identical rule.
+  transform: rotateY(var(--incredicard-flip-angle, 0deg));
   transition: transform 280ms cubic-bezier(0, 0, 0.2, 1);
-  // Promotes this element to its own GPU compositor layer so tilt stays
-  // smooth over the hologram's blend layers; see
-  // IncrediCardFace.module.scss's identical rule.
   will-change: transform;
-
-  // The tilt writes into this same `transform`, so while a
-  // pointer is actively tracking, the transition above is not smoothing
-  // the motion -- it is fighting it. Every mousemove restarts a 280ms
-  // animation toward a target that has already moved again.
-  //
-  // In Chrome that merely lags. In DESKTOP Safari it is much worse: the
-  // card barely moves while the pointer does, then completes the whole
-  // travel once it stops, and at a shorter duration it visibly vibrates.
-  // The symptom scales with how far the value moves per frame, which is
-  // also why mobile is fine -- orientation is exponentially smoothed
-  // before it is written, and a finger moves slowly, so consecutive
-  // targets sit close together.
-  //
-  // So the transition is suppressed WHILE TRACKING and restored the
-  // moment tracking stops. Everything that genuinely wants an animation
-  // still gets one: the flip, and the ease back to rest on pointer exit.
-  // The smoothing that tracking does want is done in JS instead, on the
-  // value (see useIncrediCardTilt), where it behaves the same in every
-  // engine rather than depending on how each one restarts an interrupted
-  // transition.
-  :global([data-tilt-tracking]) & {
-    transition: none;
-  }
 
   @include reduced-motion.reduced-motion {
     transition: none;

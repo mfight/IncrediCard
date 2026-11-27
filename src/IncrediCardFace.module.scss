@@ -27,7 +27,8 @@
   // width, and a perspective depth tuned by eye.
   max-width: 21.25rem;
   aspect-ratio: 1.586 / 1; // ID-1 (ISO/IEC 7810) card ratio
-  // Establishes the 3D scene .flipContainer's rotation happens within.
+  // Establishes the 3D scene the tilt's and the flip's rotations happen
+  // within.
   // Without this, rotateY renders as a flat horizontal squash instead of
   // a true perspective flip.
   perspective: 62.5rem;
@@ -65,53 +66,53 @@
 
 }
 
-.flipContainer {
+// The tilt and the flip are two nested rotations, each on its own element
+// with its own transition: `.tiltContainer` leans the card toward the
+// pointer, the finger or the phone, and `.flipContainer` inside it turns
+// the card over. Sharing one `transform` would tie them to one transition:
+// every tilt write would retarget the turn, so with a phone's orientation
+// (about 60 writes a second) the flip would restart its easing over and
+// over, and while a pointer is tracking, with the transition off, it would
+// snap.
+.tiltContainer {
   position: relative;
   width: 100%;
   height: 100%;
+  // Keeps `.flipContainer`'s rotation in the same 3D scene, under
+  // `.faceWrapper`'s perspective, rather than flattening it onto this
+  // element's plane.
   transform-style: preserve-3d;
-  // The cursor tilt (`--incredicard-tilt-x`/`-y`, written by
-  // useIncrediCardTilt onto `.faceWrapper` above and inherited here)
-  // composes with the flip's 180deg rotation on this SAME `transform`,
-  // not on two separately transformed nested elements, so the flip and
-  // the current tilt animate as one 3D transition and the tilt is
-  // preserved through the flip. `--incredicard-flip-angle` is summed directly
-  // into the same rotateY: adding two angles around the identical axis
-  // is mathematically identical to composing two rotateY() calls, and it
-  // keeps the transition below governing the WHOLE combined angle (flip
-  // and tilt alike) as a single animatable value, rather than
-  // reconciling two different transitions on one property. Both custom
-  // properties default to `0deg`, so with `tilt` off this is just the
-  // flip.
-  transform: rotateX(var(--incredicard-tilt-x, 0deg))
-    rotateY(calc(var(--incredicard-tilt-y, 0deg) + var(--incredicard-flip-angle, 0deg)));
+  // The tilt (`--incredicard-tilt-x`/`-y`, written by useIncrediCardTilt
+  // onto `.faceWrapper` above and inherited here). Outside the flip, not
+  // inside it: rotateX(x) rotateY(y) here followed by the flip's
+  // rotateY(f) is exactly rotateX(x) rotateY(y + f), since turns about the
+  // same axis add, so the card leans the same way on either side. Inside
+  // the flip, a turned card's rotateX would lean the wrong way. Both
+  // properties default to `0deg`, so with `tilt` off this is a no-op.
+  transform: rotateX(var(--incredicard-tilt-x, 0deg)) rotateY(var(--incredicard-tilt-y, 0deg));
   // `cubic-bezier(0, 0, 0.2, 1)`, a standard "decelerate" ease-out: fast
-  // out of the gate, gently settling into place. This transition governs
-  // both the flip's discrete 180deg turns and the tilt's continuously
-  // retargeted angle. A curve that holds near its start value early on
-  // (such as `cubic-bezier(0.2, 0, 0, 1)`) is fine for a one-shot flip
-  // landing on a fixed endpoint, but every incremental pointer movement
-  // re-enters that slow opening stretch, so tilt reads as laggy, slow to
-  // start and fast at the end. An ease-out responds immediately to a new
-  // target, which is the direct feel a cursor-follow effect needs, while
-  // still decelerating smoothly into the flip's resting angle.
+  // out of the gate, gently settling into place. This transition smooths
+  // the drag and orientation paths' continuously retargeted angle, and
+  // eases the card back to flat when they let go. A curve that holds near
+  // its start value early on (such as `cubic-bezier(0.2, 0, 0, 1)`) would
+  // re-enter that slow opening stretch on every new target, so tilt would
+  // read as laggy, slow to start and fast at the end. An ease-out responds
+  // immediately to a new target, which is the direct feel a follow effect
+  // needs.
   transition: transform 280ms cubic-bezier(0, 0, 0.2, 1);
   // Promotes this element to its own GPU compositor layer ahead of time.
-  // This matters most with `holofoil` and `tilt` both on: tilt's
-  // frequent pointer-driven transform updates would otherwise force the
-  // browser to repaint this element's entire subtree on every change,
-  // including IncrediCardHologram's `mix-blend-mode`/`filter` layers,
-  // which don't composite as cheaply as a plain transform. With the
-  // layer promoted, a changed `transform` is a compositor-only operation
-  // instead of a full repaint, and the motion stays smooth. Applied
-  // unconditionally: this element transitions `transform` for the plain
-  // flip in every configuration, so the hint never sits idle.
+  // This matters most with `holofoil` and `tilt` both on: tilt's frequent
+  // transform updates would otherwise force the browser to repaint this
+  // element's entire subtree on every change, including
+  // IncrediCardHologram's `mix-blend-mode`/`filter` layers, which don't
+  // composite as cheaply as a plain transform. With the layer promoted, a
+  // changed `transform` is a compositor-only operation instead of a full
+  // repaint, and the motion stays smooth.
   will-change: transform;
 
-  // The tilt writes into this same `transform`, so while a
-  // pointer is actively tracking, the transition above is not smoothing
-  // the motion -- it is fighting it. Every mousemove restarts a 280ms
-  // animation toward a target that has already moved again.
+  // While a pointer is actively tracking, the transition above is not
+  // smoothing the motion -- it is fighting it. Every mousemove restarts a
+  // 280ms animation toward a target that has already moved again.
   //
   // In Chrome that merely lags. In DESKTOP Safari it is much worse: the
   // card barely moves while the pointer does, then completes the whole
@@ -122,22 +123,42 @@
   // targets sit close together.
   //
   // So the transition is suppressed WHILE TRACKING and restored the
-  // moment tracking stops. Everything that genuinely wants an animation
-  // still gets one: the flip, and the ease back to rest on pointer exit.
-  // The smoothing that tracking does want is done in JS instead, on the
-  // value (see useIncrediCardTilt), where it behaves the same in every
-  // engine rather than depending on how each one restarts an interrupted
-  // transition.
+  // moment tracking stops, which still gives the ease back to rest on
+  // pointer exit. The smoothing that tracking does want is done in JS
+  // instead, on the value (see useIncrediCardTilt), where it behaves the
+  // same in every engine rather than depending on how each one restarts
+  // an interrupted transition. The flip is a separate element, so it keeps
+  // its transition throughout.
   :global([data-tilt-tracking]) & {
     transition: none;
   }
 
   @include reduced-motion.reduced-motion {
+    // useIncrediCardTilt never attaches its listeners under reduced
+    // motion, so `--incredicard-tilt-x`/`-y` are always their `0deg`
+    // fallback here and there is nothing to animate.
+    transition: none;
+  }
+}
+
+.flipContainer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  // `--incredicard-flip-angle` comes in as an inline custom property; see
+  // the note below.
+  transform: rotateY(var(--incredicard-flip-angle, 0deg));
+  // The same ease-out as the tilt: the turn leaves at once and settles
+  // gently onto its resting angle.
+  transition: transform 280ms cubic-bezier(0, 0, 0.2, 1);
+  // Its own compositor layer for the turn, for the same reason as the
+  // tilt's.
+  will-change: transform;
+
+  @include reduced-motion.reduced-motion {
     // The state still changes (data-flipped still flips which face is
     // upright, instantly); only the animated transition is removed.
-    // useIncrediCardTilt never attaches its listener under reduced
-    // motion, so `--incredicard-tilt-x`/`-y` are always their `0deg` fallback
-    // here and there is nothing further to neutralize.
     transition: none;
   }
 }
