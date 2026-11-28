@@ -1379,6 +1379,66 @@ export const CompletionChange: Story = {
   },
 };
 
+// `onNetworkChange` reports the network on mount, then only when it
+// changes: not for digits that leave it as it was, and `null` once the
+// number no longer names one.
+export const NetworkChange: Story = {
+  tags: ["!dev"],
+  args: { id: "story-network-change", layout: "stacked", onNetworkChange: fn(), defaultValue: FILLED },
+  play: async ({ args, canvasElement }) => {
+    const onNetworkChange = args.onNetworkChange as ReturnType<typeof fn>;
+    await waitFor(() => expect(onNetworkChange).toHaveBeenLastCalledWith("visa"));
+
+    const number = within(canvasElement).getByLabelText("Card number");
+    await userEvent.clear(number);
+    await waitFor(() => expect(onNetworkChange).toHaveBeenLastCalledWith(null));
+    // "3" could still be several networks; "37" is American Express, and
+    // the digits after it change nothing.
+    await userEvent.type(number, "3");
+    await userEvent.type(number, "78282");
+    await waitFor(() => expect(onNetworkChange).toHaveBeenLastCalledWith("amex"));
+    expect(onNetworkChange.mock.calls).toEqual([["visa"], [null], ["amex"]]);
+  },
+};
+
+// With hosted fields, the network is the processor's, reported back. The
+// "processor" here is the story's own buttons: what's under test is the
+// reporting, not the frames (HostedFieldsFloatingFlow covers those).
+function ProcessorNetworkHarness(args: IncrediCardStoryArgs) {
+  const [network, setNetwork] = useState<"visa" | null>(null);
+  const field = { empty: true, complete: false, focused: false, render: () => <span />, focus: () => {} };
+  return (
+    <div>
+      <IncrediCard
+        {...cardProps(args)}
+        hostedFields={{ cardNumber: field, expiration: field, cvc: field, network }}
+      />
+      <button type="button" onClick={() => setNetwork("visa")}>
+        Processor detects Visa
+      </button>
+      <button type="button" onClick={() => setNetwork(null)}>
+        Processor detects nothing
+      </button>
+    </div>
+  );
+}
+
+export const NetworkChangeHosted: Story = {
+  tags: ["!dev"],
+  args: { id: "story-network-change-hosted", onNetworkChange: fn() },
+  render: (args) => <ProcessorNetworkHarness {...args} />,
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const onNetworkChange = args.onNetworkChange as ReturnType<typeof fn>;
+    await waitFor(() => expect(onNetworkChange).toHaveBeenLastCalledWith(null));
+    await userEvent.click(canvas.getByRole("button", { name: "Processor detects Visa" }));
+    await waitFor(() => expect(onNetworkChange).toHaveBeenLastCalledWith("visa"));
+    await userEvent.click(canvas.getByRole("button", { name: "Processor detects nothing" }));
+    await waitFor(() => expect(onNetworkChange).toHaveBeenLastCalledWith(null));
+    expect(onNetworkChange.mock.calls).toEqual([[null], ["visa"], [null]]);
+  },
+};
+
 // `side` and `flippable`. Each card reports its side through the face
 // wrapper's `data-flipped`, which both layouts set while the back shows.
 const showsBack = (canvasElement: HTMLElement) =>

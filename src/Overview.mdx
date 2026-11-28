@@ -114,6 +114,20 @@ Under `prefers-reduced-motion` the loop is skipped entirely rather than merely u
 <button type="button" disabled={!complete}>Continue</button>`}
 />
 
+### Reading the Detected Network
+
+`onNetworkChange` reports the card's network as it's detected: once on mount, then each time it changes, with `null` until the number's prefix safely names one (the same point at which the card's corner starts showing it). Use it for anything of your own that depends on the network, such as your own brand icon, a surcharge note, or which cards you accept. With `hostedFields`, it reports the processor's network back, so there's one way to read it in either mode.
+
+<Source
+  language="tsx"
+  copyable={false}
+  dark={true}
+  code={`const [network, setNetwork] = useState<IncrediCardNetwork | null>(null);
+
+<IncrediCard id="payment" onNetworkChange={setNetwork} />
+{network === "amex" ? <p>American Express cards carry a 3% surcharge.</p> : null}`}
+/>
+
 ### Choosing the Side From Outside
 
 `side` (`"front"` or `"back"`) turns the card from outside, the same way the flip control turns it, whenever it changes. A `side` given at mount shows from the first paint. It sets the side rather than holding it: the card still turns for its own reasons afterward (its flip control, or focus reaching the security code), and `onSideChange` reports each of those, so pass it back as `side` to keep the two in step. A change to `side` itself isn't reported, since your app made it.
@@ -245,7 +259,7 @@ Each network accepts every length it issues numbers at, and a number is complete
 
 The number groups for the length it's heading for, so a 16-digit Visa reads "4242 4242 4242 4242" and regroups only when a 17th digit makes it a 19-digit one. A network with several lengths can be complete before the card is finished: a 19-digit number whose first 16 digits happen to pass the checksum completes the card at 16, revealing the rest of the form. Nothing moves focus when that happens, so typing simply carries on. In the `"vintage"` theme, a number longer than 16 digits is set smaller on the card so it still fits; `"ribbons"`'s fits at full size. A number pasted before its network is known keeps every digit until its prefix identifies it, then is trimmed to that network's longest length.
 
-The card names the detected network in one place only: its bottom-right corner (below).
+On the card, the detected network appears in one place only: its bottom-right corner (below). `onNetworkChange` reports it to your app; see Reading the Detected Network.
 
 ### The Card's Bottom-Right Corner: Your Acceptance Mark, or the Network's Name
 

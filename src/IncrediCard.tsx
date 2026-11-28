@@ -26,6 +26,7 @@ import {
 import {
   getNetworkMark,
   type IncrediCardAcceptanceMarks,
+  type IncrediCardNetwork,
 } from "./acceptanceMarks";
 import { prefersReducedMotion } from "./reducedMotion";
 import { useIncrediCardZoomFit } from "./IncrediCardZoomFit";
@@ -308,6 +309,15 @@ type IncrediCardOwnProps = {
    * expiration and security code count as passing when their `complete`
    * says so. */
   onCompletionChange?: (complete: boolean) => void;
+  /** Called with the card's network whenever it changes, and once on mount
+   * with whatever it already is (a prefilled number can already name one).
+   * `null` until the number's prefix safely identifies a network, the same
+   * point at which the card's corner starts showing it, and again if the
+   * number is edited back past it. With `hostedFields`, it's the
+   * processor's `network`, reported back, so there's one way to read it in
+   * either mode. Detection reads only the prefix; see the Overview's
+   * "Card-Network Detection Is Deliberately Minimal". */
+  onNetworkChange?: (network: IncrediCardNetwork | null) => void;
   /** The side to show. Whenever it changes, the card turns to that side,
    * the same way the flip control turns it. Leave it unset and the card
    * starts face-up and turns only for the person using it.
@@ -431,6 +441,7 @@ const IncrediCardBase = forwardRef<HTMLFieldSetElement, IncrediCardProps>(
       defaultValue = EMPTY_VALUE,
       onChange,
       onCompletionChange,
+      onNetworkChange,
       side,
       onSideChange,
       flippable = true,
@@ -666,6 +677,14 @@ const IncrediCardBase = forwardRef<HTMLFieldSetElement, IncrediCardProps>(
     // detected. Deliberately not gated on `isRevealed`: it appears as soon
     // as the prefix identifies the network, before the number is complete.
     const networkMark = getNetworkMark(network, networkInfo.displayName, acceptanceMarks);
+    // Reported the way completion is (see `onCompletionChange` below): an
+    // effect on the derived value, so a controlled `value`, a paste and
+    // the processor's own report all reach it, including the first render.
+    const reportedNetwork = network === "unknown" ? null : network;
+    useEffect(() => {
+      onNetworkChange?.(reportedNetwork);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [reportedNetwork]);
 
     // The side `side` asks for: the back only where there's a back to show,
     // never for Amex.

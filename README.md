@@ -53,6 +53,8 @@ export function PaymentForm() {
 
 `onCompletionChange` reports that the form is complete as far as IncrediCard can tell. It doesn't mean the card is real or can be charged; only your payment processor can tell you that.
 
+`onNetworkChange` reports the card's network (`"visa"`, `"amex"` and so on, or `null` until the number's prefix names one), for anything of your own that depends on it, such as a brand icon or which cards you accept. With hosted fields, it reports the processor's network back.
+
 ### Turning the card
 
 The card turns over by itself when focus reaches the security code, and from its flip control. To choose the side from outside, pass `side` (`"front"` or `"back"`); the card turns whenever it changes, and `onSideChange` reports each time it turns on its own. `flippable={false}` removes the flip control.
