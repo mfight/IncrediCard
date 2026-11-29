@@ -297,6 +297,58 @@
 // The theme, custom-theme and network stories: several cards, each under a
 // caption naming what it shows. Each card gets the same width, so the
 // layouts and themes compare like for like.
+// A solid primary button, for a story that stands in for an app's own
+// submit button (Errors From Your App's Pay). Blue, white label, darker on
+// hover and press, a pale gray when disabled, and a two-ring focus
+// indicator (a gap the color of the page, then blue) for the keyboard only.
+// The color fades are short and move nothing, so they stay under reduced
+// motion.
+.primaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0.5rem 1rem;
+  border: 0.0625rem solid oklch(48.58% 0.1747 257.33deg);
+  border-radius: 0.5rem;
+  background: oklch(48.58% 0.1747 257.33deg);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  appearance: none;
+  cursor: pointer;
+
+  &:not(:disabled) {
+    transition:
+      background-color 120ms cubic-bezier(0.2, 0, 0, 1),
+      border-color 120ms cubic-bezier(0.2, 0, 0, 1),
+      color 120ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  &:hover:not(:disabled),
+  &:active:not(:disabled) {
+    border-color: oklch(35.31% 0.1259 257.12deg);
+    background: oklch(35.31% 0.1259 257.12deg);
+  }
+
+  &:disabled {
+    border-color: oklch(93.99% 0.0029 264.54deg);
+    background: oklch(93.99% 0.0029 264.54deg);
+    color: oklch(87.64% 0.0046 214.33deg);
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow:
+      0 0 0 0.125rem #ffffff,
+      0 0 0 0.25rem oklch(60.28% 0.2177 257.42deg);
+  }
+}
+
 .examples {
   display: flex;
   flex-wrap: wrap;

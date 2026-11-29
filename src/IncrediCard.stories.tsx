@@ -660,7 +660,12 @@ function DeclineDemo(args: IncrediCardStoryArgs) {
         onCompletionChange={setComplete}
       />
       <div>
-        <button type="button" disabled={!complete || processing} onClick={pay}>
+        <button
+          type="button"
+          className={themedStyles.primaryButton}
+          disabled={!complete || processing}
+          onClick={pay}
+        >
           Pay
         </button>
       </div>
