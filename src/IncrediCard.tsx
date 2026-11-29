@@ -65,6 +65,12 @@ function FlipIcon() {
   );
 }
 
+/** Your app's own message for a field, which IncrediCard shows in place of
+ * its own: a decline from your server, a card you don't accept, a rule of
+ * your business. Keyed like `hostedFields`, with the expiration date as one
+ * field. */
+export type IncrediCardErrors = Partial<Record<"cardholderName" | "cardNumber" | "expiration" | "cvc", string>>;
+
 /** With `hostedFields`, only `cardholderName` is ever filled in: the
  * processor's fields hold the rest, and never reveal it. */
 export type IncrediCardValue = {
@@ -318,6 +324,26 @@ type IncrediCardOwnProps = {
    * either mode. Detection reads only the prefix; see the Overview's
    * "Card-Network Detection Is Deliberately Minimal". */
   onNetworkChange?: (network: IncrediCardNetwork | null) => void;
+  /** Your app's own message for any field, shown in place of IncrediCard's
+   * own (or the processor's, with `hostedFields`): the field's invalid
+   * style, its message in the error block below the card, and its
+   * `aria-invalid`/`aria-describedby`, the same as a built-in error. Unlike
+   * a built-in error it shows at once, without waiting for the field to be
+   * left, since it usually arrives after a submit, and it stays until you
+   * unset it (on the next `onChange`, say). A field the card hasn't
+   * revealed yet shows its message once it appears. It doesn't change
+   * `onCompletionChange`, which stays a format check; combine the two
+   * yourself if your button should wait on both. Nor does it turn the
+   * card: pass `side` to show a field on the back. */
+  errors?: IncrediCardErrors;
+  /** Default true: each new or changed message in `errors` is announced to
+   * screen readers, politely, with its field's label first ("Card number:
+   * Your card was declined."), since it usually arrives when focus is
+   * elsewhere. A message that stays the same isn't announced again. Pass
+   * false if your app announces them itself, so each is announced once.
+   * IncrediCard's own errors aren't announced this way: they appear when a
+   * field is left, and each field announces its own when it's reached. */
+  announceErrors?: boolean;
   /** The side to show. Whenever it changes, the card turns to that side,
    * the same way the flip control turns it. Leave it unset and the card
    * starts face-up and turns only for the person using it.
@@ -442,6 +468,8 @@ const IncrediCardBase = forwardRef<HTMLFieldSetElement, IncrediCardProps>(
       onChange,
       onCompletionChange,
       onNetworkChange,
+      errors,
+      announceErrors = true,
       side,
       onSideChange,
       flippable = true,
@@ -769,7 +797,7 @@ const IncrediCardBase = forwardRef<HTMLFieldSetElement, IncrediCardProps>(
     // invalid/valid state model without a separate "state" prop: each
     // state is a combination of `touched` and the field's current value.
     const nameValid = committedValue.cardholderName.trim().length > 0;
-    const nameError =
+    const nameOwnError =
       touched.cardholderName && !nameValid
         ? labels.cardholderNameError
         : undefined;
@@ -798,7 +826,7 @@ const IncrediCardBase = forwardRef<HTMLFieldSetElement, IncrediCardProps>(
     // Past 16 digits the grouped number can outgrow the card face's number
     // row; the "embossed" layout sets it smaller (see `data-long-number`).
     const longNumber = committedValue.cardNumber.length > 16;
-    const numberError = hostedFields
+    const numberOwnError = hostedFields
       ? hostedError(hostedFields.cardNumber, touched.cardNumber, labels.cardNumberError)
       : touched.cardNumber && !numberValid
         ? labels.cardNumberError
@@ -842,7 +870,7 @@ const IncrediCardBase = forwardRef<HTMLFieldSetElement, IncrediCardProps>(
     const expirationValid = hostedFields
       ? hostedFields.expiration.complete
       : expirationFormatValid && !expirationExpired;
-    const expirationError = hostedFields
+    const expirationOwnError = hostedFields
       ? hostedError(hostedFields.expiration, touched.expiration, labels.expirationInvalidError)
       : touched.expiration
         ? !expirationFormatValid
@@ -855,11 +883,71 @@ const IncrediCardBase = forwardRef<HTMLFieldSetElement, IncrediCardProps>(
     const cvcValid = hostedFields
       ? hostedFields.cvc.complete
       : committedValue.cvc.length === networkInfo.cvcLength;
-    const cvcError = hostedFields
+    const cvcOwnError = hostedFields
       ? hostedError(hostedFields.cvc, touched.cvc, labels.cvcError)
       : touched.cvc && !cvcValid
         ? labels.cvcError
         : undefined;
+
+    // The app's own messages (`errors`) win over IncrediCard's and the
+    // processor's: the app knows more. They show at once, without waiting
+    // for `touched`, but only on a field that exists: before the number
+    // reveals the rest of the card, the other three aren't rendered, and a
+    // message pointing at a missing field would announce nothing.
+    function shownAppError(field: keyof IncrediCardErrors) {
+      const message = errors?.[field];
+      return message && (field === "cardNumber" || isRevealed) ? message : undefined;
+    }
+    const appErrors: IncrediCardErrors = {
+      cardholderName: shownAppError("cardholderName"),
+      cardNumber: shownAppError("cardNumber"),
+      expiration: shownAppError("expiration"),
+      cvc: shownAppError("cvc"),
+    };
+    const nameError = appErrors.cardholderName ?? nameOwnError;
+    const numberError = appErrors.cardNumber ?? numberOwnError;
+    const expirationError = appErrors.expiration ?? expirationOwnError;
+    const cvcError = appErrors.cvc ?? cvcOwnError;
+
+    // Announced, politely, when an app message first shows or changes (see
+    // `announceErrors`). It usually arrives after a submit, with focus
+    // elsewhere, so the field's own `aria-describedby` would go unheard
+    // until someone happened back to it. The region is emptied first and
+    // filled a moment later, so a message set again after being cleared is
+    // announced again, and emptied once no app message shows. Written to
+    // the region directly rather than through state: React renders it
+    // empty and never touches its text.
+    const announcerRef = useRef<HTMLDivElement>(null);
+    const announcedRef = useRef<IncrediCardErrors>({});
+    const appErrorsKey = JSON.stringify(appErrors);
+    useEffect(() => {
+      const previous = announcedRef.current;
+      announcedRef.current = appErrors;
+      const fieldLabels = {
+        cardholderName: labels.cardholderNameLabel,
+        cardNumber: labels.cardNumberLabel,
+        expiration: labels.expirationLabel,
+        cvc: labels.cvcLabel,
+      };
+      const fresh = (Object.keys(fieldLabels) as (keyof IncrediCardErrors)[]).flatMap((field) => {
+        const message = appErrors[field]?.trim();
+        if (!message || message === previous[field]?.trim()) return [];
+        return [`${fieldLabels[field]}: ${/[.!?]$/.test(message) ? message : `${message}.`}`];
+      });
+      const region = announcerRef.current;
+      if (!region) return undefined;
+      if (!Object.values(appErrors).some(Boolean)) {
+        region.textContent = "";
+        return undefined;
+      }
+      if (fresh.length === 0) return undefined;
+      region.textContent = "";
+      const timer = window.setTimeout(() => {
+        region.textContent = fresh.join(" ");
+      }, 100);
+      return () => window.clearTimeout(timer);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [appErrorsKey, announceErrors]);
 
     // "Complete" (see `onCompletionChange`'s doc comment) is every field's
     // already-computed validity combined, not a new check. It is
@@ -1513,6 +1601,9 @@ const IncrediCardBase = forwardRef<HTMLFieldSetElement, IncrediCardProps>(
             </div>
           </div>
         )}
+        {announceErrors ? (
+          <div ref={announcerRef} role="status" className={styles.visuallyHidden} />
+        ) : null}
         {activeErrors.length > 0 ? (
           <div className={styles.errorSummary}>
             {activeErrors.map((error) => (

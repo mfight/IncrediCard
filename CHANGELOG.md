@@ -6,6 +6,7 @@ All notable changes to IncrediCard are recorded here. The format follows [Keep a
 
 ### Added
 
+- `errors` shows your app's own message on a field (a decline from your server, a card you don't accept) in place of IncrediCard's, at once and until you unset it. Each new or changed message is announced to screen readers with its field's label; `announceErrors={false}` turns that off for an app that announces its own. Its type, `IncrediCardErrors`, is exported.
 - `onNetworkChange` reports the card's network to your app: once on mount, then each time it changes, with `null` until the number's prefix safely names one. With `hostedFields`, it reports the processor's network back.
 - A theme's `faceEmboss` and `floatingFieldEmboss` can be an emboss that follows the light, `{ highlight, shadow, castShadow, stroke }`, instead of a fixed `text-shadow` string. Its highlight, and an optional cast shadow, turn with the card's light while `lightingEffects` or `holofoil` tracks it; an optional shadow under each character stays put, and an optional `stroke` outlines the characters. Its types, `IncrediCardEmboss` and `IncrediCardEmbossEdge`, are exported. String embosses work as before.
 - The vintage card's emboss follows the light. It's now a highlight with a thin outline and no dark shadow, so the characters keep their weight and stay put as the light moves.

@@ -4,9 +4,11 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 // Imported from the index, not the component module: the index is where
 // the compound namespace is composed, and it has to be.
 import {
+  DEFAULT_INCREDICARD_LABELS,
   IncrediCard,
   extendIncrediCardTheme,
   requestIncrediCardMotionAccess,
+  type IncrediCardErrors,
   type IncrediCardHostedFields,
   type IncrediCardMotionAccess,
 } from ".";
@@ -626,6 +628,40 @@ export const Disabled: Story = {
 export const Processing: Story = {
   decorators: [withReducedMotion],
   args: { id: "story-processing", processing: true, defaultValue: FILLED },
+};
+
+// Your app's own errors (`errors`): this demo's "server" declines every
+// card, and the message clears as soon as the card is edited. A
+// screen reader hears it too ("Card number: Your card was declined.").
+function DeclineDemo(args: IncrediCardStoryArgs) {
+  const [errors, setErrors] = useState<IncrediCardErrors>({});
+  const [complete, setComplete] = useState(false);
+  return (
+    // Not a <form>: visible stories already sit inside the autofill decoy's
+    // form (withAutofillDecoy), and forms can't nest.
+    <div className={themedStyles.examples}>
+      <IncrediCard
+        {...cardProps(args)}
+        errors={errors}
+        onChange={() => setErrors({})}
+        onCompletionChange={setComplete}
+      />
+      <div>
+        <button
+          type="button"
+          disabled={!complete}
+          onClick={() => setErrors({ cardNumber: "Your card was declined." })}
+        >
+          Pay
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export const ErrorsFromYourApp: Story = {
+  args: { id: "story-errors-from-app", defaultValue: FILLED },
+  render: (args) => <DeclineDemo {...args} />,
 };
 
 // `side` turns the card from outside, and `flippable` takes the flip control
@@ -1436,6 +1472,166 @@ export const NetworkChangeHosted: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Processor detects nothing" }));
     await waitFor(() => expect(onNetworkChange).toHaveBeenLastCalledWith(null));
     expect(onNetworkChange.mock.calls).toEqual([[null], ["visa"], [null]]);
+  },
+};
+
+// `errors`: the app's own message on a field. The buttons stand in for an
+// app reacting to its server.
+function AppErrorsHarness(args: IncrediCardStoryArgs) {
+  const [errors, setErrors] = useState<IncrediCardErrors>({});
+  return (
+    <div>
+      <IncrediCard {...cardProps(args)} errors={errors} />
+      <button type="button" onClick={() => setErrors({ cardNumber: "Your card was declined." })}>
+        Decline the card
+      </button>
+      <button type="button" onClick={() => setErrors({ cardNumber: "Your bank declined this card" })}>
+        Change the message
+      </button>
+      <button type="button" onClick={() => setErrors({ cvc: "Check the security code." })}>
+        Flag the security code
+      </button>
+      <button type="button" onClick={() => setErrors({})}>
+        Clear errors
+      </button>
+    </div>
+  );
+}
+
+// What the error block below the card shows, and what's been announced.
+const errorBlock = (canvasElement: HTMLElement) =>
+  canvasElement.querySelector('[class*="errorSummary"]')?.textContent ?? "";
+const announcer = (canvasElement: HTMLElement) => canvasElement.querySelector('[role="status"]');
+
+// An app error shows at once, wins over IncrediCard's own, marks the field
+// (and the stacked card's row) and clears when unset. Each new or changed
+// message is announced with its field's label, once.
+const appErrorsPlay: Story["play"] = async ({ args, canvasElement }) => {
+  const canvas = within(canvasElement);
+  const number = canvas.getByLabelText("Card number");
+  const row = canvasElement.querySelector('[data-field="number"]');
+  const region = announcer(canvasElement)!;
+  const announced: string[] = [];
+  new MutationObserver(() => {
+    if (region.textContent) announced.push(region.textContent);
+  }).observe(region, { childList: true, characterData: true, subtree: true });
+
+  // IncrediCard's own error first: an incomplete number, left behind.
+  await userEvent.clear(number);
+  await userEvent.type(number, "4242");
+  await userEvent.click(canvas.getByRole("button", { name: "Clear errors" }));
+  await waitFor(() => expect(errorBlock(canvasElement)).toBe(DEFAULT_INCREDICARD_LABELS.cardNumberError));
+
+  // The app's replaces it, without the field being left again.
+  await userEvent.click(canvas.getByRole("button", { name: "Decline the card" }));
+  await waitFor(() => expect(errorBlock(canvasElement)).toBe("Your card was declined."));
+  expect(number).toHaveAttribute("aria-invalid", "true");
+  expect(number).toHaveAccessibleDescription("Your card was declined.");
+  if (args.layout === "stacked") expect(row!.className).toMatch(/invalidRegion/);
+  await waitFor(() => expect(announced).toEqual(["Card number: Your card was declined."]));
+
+  // Set again unchanged: not announced again. Changed: announced, with a
+  // period added where the message has none.
+  await userEvent.click(canvas.getByRole("button", { name: "Decline the card" }));
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  expect(announced).toHaveLength(1);
+  await userEvent.click(canvas.getByRole("button", { name: "Change the message" }));
+  await waitFor(() => expect(announced.at(-1)).toBe("Card number: Your bank declined this card."));
+  expect(announced).toHaveLength(2);
+
+  // Cleared: IncrediCard's own error is back, and the region is empty.
+  await userEvent.click(canvas.getByRole("button", { name: "Clear errors" }));
+  await waitFor(() => expect(errorBlock(canvasElement)).toBe(DEFAULT_INCREDICARD_LABELS.cardNumberError));
+  expect(region.textContent).toBe("");
+};
+
+export const AppErrorsStacked: Story = {
+  tags: ["!dev"],
+  args: { id: "story-app-errors-stacked", layout: "stacked", defaultValue: FILLED },
+  render: (args) => <AppErrorsHarness {...args} />,
+  play: appErrorsPlay,
+};
+
+export const AppErrorsFloating: Story = {
+  tags: ["!dev"],
+  args: { id: "story-app-errors-floating", layout: "floating", defaultValue: FILLED },
+  render: (args) => <AppErrorsHarness {...args} />,
+  play: appErrorsPlay,
+};
+
+// A message for a field the card hasn't revealed yet waits until the field
+// appears, then shows and is announced.
+export const AppErrorOnUnrevealedField: Story = {
+  tags: ["!dev"],
+  args: { id: "story-app-error-unrevealed", layout: "stacked" },
+  render: (args) => <AppErrorsHarness {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Flag the security code" }));
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(canvas.queryByLabelText("Security code")).toBeNull();
+    expect(errorBlock(canvasElement)).toBe("");
+    expect(announcer(canvasElement)!.textContent).toBe("");
+
+    await userEvent.type(canvas.getByLabelText("Card number"), "4242424242424242");
+    await waitFor(() => expect(errorBlock(canvasElement)).toBe("Check the security code."));
+    expect(canvas.getByLabelText("Security code")).toHaveAttribute("aria-invalid", "true");
+    await waitFor(() =>
+      expect(announcer(canvasElement)!.textContent).toBe("Security code: Check the security code."),
+    );
+  },
+};
+
+// `announceErrors={false}`: the app announces its own messages, so
+// IncrediCard has no region at all. The message still shows.
+export const AppErrorsNotAnnounced: Story = {
+  tags: ["!dev"],
+  args: { id: "story-app-errors-quiet", announceErrors: false, defaultValue: FILLED },
+  render: (args) => <AppErrorsHarness {...args} />,
+  play: async ({ canvasElement }) => {
+    expect(announcer(canvasElement)).toBeNull();
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Decline the card" }));
+    await waitFor(() => expect(errorBlock(canvasElement)).toBe("Your card was declined."));
+    expect(announcer(canvasElement)).toBeNull();
+  },
+};
+
+// With hosted fields, the app's message shows on the processor's frame's
+// slot, the same as on IncrediCard's own field.
+function HostedAppErrorHarness(args: IncrediCardStoryArgs) {
+  const [errors, setErrors] = useState<IncrediCardErrors>({});
+  const field = { empty: false, complete: true, focused: false, render: () => <span />, focus: () => {} };
+  return (
+    <div>
+      <IncrediCard
+        {...cardProps(args)}
+        errors={errors}
+        hostedFields={{
+          cardNumber: { ...field, error: "The processor's message" },
+          expiration: field,
+          cvc: field,
+          network: "visa",
+        }}
+      />
+      <button type="button" onClick={() => setErrors({ cardNumber: "Your card was declined." })}>
+        Decline the card
+      </button>
+    </div>
+  );
+}
+
+export const AppErrorOverHostedField: Story = {
+  tags: ["!dev"],
+  args: { id: "story-app-error-hosted", layout: "stacked", defaultValue: { ...FILLED, cardNumber: "" } },
+  render: (args) => <HostedAppErrorHarness {...args} />,
+  play: async ({ canvasElement }) => {
+    expect(errorBlock(canvasElement)).toBe("");
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Decline the card" }));
+    await waitFor(() => expect(errorBlock(canvasElement)).toBe("Your card was declined."));
+    expect(canvasElement.querySelector('[data-field="number"]')!.className).toMatch(/invalidRegion/);
+    await waitFor(() =>
+      expect(announcer(canvasElement)!.textContent).toBe("Card number: Your card was declined."),
+    );
   },
 };
 

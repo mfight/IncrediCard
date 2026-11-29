@@ -128,6 +128,26 @@ Under `prefers-reduced-motion` the loop is skipped entirely rather than merely u
 {network === "amex" ? <p>American Express cards carry a 3% surcharge.</p> : null}`}
 />
 
+### Showing Your App's Own Errors
+
+`errors` puts your app's own message on a field: a decline from your server, a card you don't accept, a rule of your business. It replaces **IncrediCard**'s message for that field (or the processor's, with `hostedFields`) and looks and reads exactly like one, but it shows at once rather than waiting for the field to be left, since it usually arrives after a submit. It stays until you unset it, typically on the next `onChange`. Each new or changed message is announced to screen readers with its field's label ("Card number: Your card was declined."); pass `announceErrors={false}` if your app announces them itself.
+
+`errors` doesn't change `onCompletionChange`, which stays a format check, and it doesn't turn the card: pass `side="back"` if the message is for the security code on the back.
+
+<Source
+  language="tsx"
+  copyable={false}
+  dark={true}
+  code={`const [errors, setErrors] = useState<IncrediCardErrors>({});
+
+async function pay() {
+  const result = await chargeCard();
+  if (result.declined) setErrors({ cardNumber: "Your card was declined." });
+}
+
+<IncrediCard id="payment" errors={errors} onChange={() => setErrors({})} />`}
+/>
+
 ### Choosing the Side From Outside
 
 `side` (`"front"` or `"back"`) turns the card from outside, the same way the flip control turns it, whenever it changes. A `side` given at mount shows from the first paint. It sets the side rather than holding it: the card still turns for its own reasons afterward (its flip control, or focus reaching the security code), and `onSideChange` reports each of those, so pass it back as `side` to keep the two in step. A change to `side` itself isn't reported, since your app made it.
@@ -304,7 +324,7 @@ This component renders plain English by default and has no i18n hook or framewor
 
 ### Invalid Fields Show a Border and Glow, Not Inline Error Text
 
-Errors appear only once a field has been **left** (blurred) holding something invalid or incomplete, never while it is still being typed into. Note this also means an empty card can only ever show the card-number error: the other three fields do not exist until a valid number reveals them.
+**IncrediCard**'s own errors appear only once a field has been **left** (blurred) holding something invalid or incomplete, never while it is still being typed into. Note this also means an empty card can only ever show the card-number error: the other three fields do not exist until a valid number reveals them. Your app's own messages (`errors`) show at once instead, on any field that has appeared (see Showing Your App's Own Errors).
 
 An invalid field then gets a red border and a soft red glow, and nothing else next to it: no inline error message. In `layout="stacked"`, the card face marks the matching row the same way, from the same `--theme-incredicard-field-error-*` properties, so overriding them restyles both. Every active error's text instead renders once, consolidated, in a plain block below the whole card (both layouts). See Accessibility for how the per-field association survives this for screen-reader users even though the visible text sits elsewhere.
 
@@ -427,7 +447,7 @@ CSS has no way to actually emboss arbitrary, live-typed text: a genuine bevel ne
 
 **`layout="floating"`**: each field's visible label is hidden (`hideLabel`) but still real (still in the accessibility tree, still what a screen reader announces as the field's name), since the card's layout already conveys what each position means, the same way a real card needs no separate "this is the number" caption next to its embossed digits. Whichever face (front or back) isn't showing is also [`inert`](https://developer.mozilla.org/docs/Web/API/HTMLElement/inert): a CSS 3D transform hides it visually, but doesn't remove it from the tab order or the accessibility tree, so without this a keyboard user could tab into a field that's rotated out of view, with no visible focus indicator anywhere.
 
-Either layout: the front/back flip is a real 3D transform, neutralized under `prefers-reduced-motion` (the state still changes instantly; only the animated transition is removed). The chip's reflective effect (`lightingEffects`, purely decorative and `aria-hidden` like the rest of the card's chrome) is disabled entirely under `prefers-reduced-motion`. Unlike the flip, there's no underlying state for it to preserve, so it's removed rather than made instant. `holofoil`'s ambient shimmer follows the same rule, and additionally stops on any device that can't hover (a fixed, non-animated rendering of the pattern's real colors there, not a frozen mid-animation frame); its pointer response reuses the same pointer-tracking mechanism `lightingEffects` does, so it's inert under the same conditions.
+Either layout: the front/back flip is a real 3D transform, neutralized under `prefers-reduced-motion` (the state still changes instantly; only the animated transition is removed). The chip's reflective effect (`lightingEffects`, purely decorative and `aria-hidden` like the rest of the card's chrome) is disabled entirely under `prefers-reduced-motion`. Unlike the flip, there's no underlying state for it to preserve, so it's removed rather than made instant. `holofoil`'s ambient shimmer follows the same rule, and additionally stops on a device that can't hover while no touch signal (device orientation, or a finger dragging the card) is moving it (a fixed, non-animated rendering of the pattern's real colors there, not a frozen mid-animation frame); its pointer response reuses the same pointer-tracking mechanism `lightingEffects` does, so it's inert under the same conditions.
 
 To check reduced-motion behavior without touching your OS settings, open the **Reduced Motion** story, or turn on the `reducedMotion (story only)` control on the **Processing**, **Effects** or **Device Tilt** story. That control is not a component prop: `prefers-reduced-motion` is an OS-level media feature that a page cannot set, so rather than faking it, every reduced-motion rule in this component is written through a single mixin (`src/reducedMotion/reduced-motion.scss`) that emits both the real media query and an attribute selector the control toggles. The two therefore cannot drift (a rule added to one is by construction in the other), and the three effects gated in JavaScript rather than CSS (chip reflection, tilt, the processing flip loop) read the same condition through `prefersReducedMotion()`, so nothing keeps running while the CSS goes still.
 
@@ -436,6 +456,8 @@ The real OS-level setting (macOS: Accessibility > Display; Windows: Settings > A
 **With `hostedFields`**: **IncrediCard** can't label an input inside another origin's frame, so pass each field's `context.label` to the processor as its label or `aria-label`. The visible label beside a stacked hosted field is plain text, not a `<label>`, since one can't point into the frame. Focus rings come from the `focused` you report, since `:focus-visible` never sees inside the frame.
 
 Each field's `errorText` is still real and still associated via `aria-describedby`, visually hidden (not removed), the same technique this component uses for a suppressed helper text. A screen-reader user reaching an invalid field still hears its specific error the moment they focus it; the plain, non-`aria-live` block of consolidated error text below the card is an *additional* affordance for sighted users, not a replacement for that per-field association.
+
+Your app's own messages (`errors`) are the exception, because they usually arrive after a submit, when focus has moved off the card and no one would reach the field to hear them. A visually hidden polite status region announces each one when it first shows or changes, with the field's label first ("Card number: Your card was declined."), and stays quiet while it's unchanged. `announceErrors={false}` removes the region, for an app that announces its own messages, so each is heard once.
 
 ## Design Rationale
 

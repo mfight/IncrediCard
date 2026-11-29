@@ -44,6 +44,7 @@ export type { IncrediCardLineArt, IncrediCardLineArtFiles } from "./lineArt";
 export type {
   IncrediCardProps,
   IncrediCardValue,
+  IncrediCardErrors,
   IncrediCardLayout,
   IncrediCardSide,
   IncrediCardTheme,

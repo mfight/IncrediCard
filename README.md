@@ -55,6 +55,15 @@ export function PaymentForm() {
 
 `onNetworkChange` reports the card's network (`"visa"`, `"amex"` and so on, or `null` until the number's prefix names one), for anything of your own that depends on it, such as a brand icon or which cards you accept. With hosted fields, it reports the processor's network back.
 
+`errors` shows your app's own message on a field, such as a decline from your server, in place of IncrediCard's own. It's announced to screen readers unless you pass `announceErrors={false}`.
+
+```tsx
+const [errors, setErrors] = useState<IncrediCardErrors>({});
+
+<IncrediCard id="payment-card" errors={errors} onChange={() => setErrors({})} />;
+// after a decline: setErrors({ cardNumber: "Your card was declined." })
+```
+
 ### Turning the card
 
 The card turns over by itself when focus reaches the security code, and from its flip control. To choose the side from outside, pass `side` (`"front"` or `"back"`); the card turns whenever it changes, and `onSideChange` reports each time it turns on its own. `flippable={false}` removes the flip control.
