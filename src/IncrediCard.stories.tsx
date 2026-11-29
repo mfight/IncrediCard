@@ -630,28 +630,37 @@ export const Processing: Story = {
   args: { id: "story-processing", processing: true, defaultValue: FILLED },
 };
 
-// Your app's own errors (`errors`): this demo's "server" declines every
-// card, and the message clears as soon as the card is edited. A
-// screen reader hears it too ("Card number: Your card was declined.").
+// Your app's own errors (`errors`): this demo's "server" takes a moment
+// (`processing`), then declines every card, and the message clears as soon
+// as the card is edited. A screen reader hears both ("Processing…", then
+// "Card number: Your card was declined.").
 function DeclineDemo(args: IncrediCardStoryArgs) {
   const [errors, setErrors] = useState<IncrediCardErrors>({});
   const [complete, setComplete] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const replyRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(replyRef.current), []);
+  const pay = () => {
+    setErrors({});
+    setProcessing(true);
+    replyRef.current = window.setTimeout(() => {
+      setProcessing(false);
+      setErrors({ cardNumber: "Your card was declined." });
+    }, 2000);
+  };
   return (
     // Not a <form>: visible stories already sit inside the autofill decoy's
     // form (withAutofillDecoy), and forms can't nest.
     <div className={themedStyles.examples}>
       <IncrediCard
         {...cardProps(args)}
+        processing={processing}
         errors={errors}
         onChange={() => setErrors({})}
         onCompletionChange={setComplete}
       />
       <div>
-        <button
-          type="button"
-          disabled={!complete}
-          onClick={() => setErrors({ cardNumber: "Your card was declined." })}
-        >
+        <button type="button" disabled={!complete || processing} onClick={pay}>
           Pay
         </button>
       </div>
@@ -1582,16 +1591,103 @@ export const AppErrorOnUnrevealedField: Story = {
   },
 };
 
-// `announceErrors={false}`: the app announces its own messages, so
+// `announcements={false}`: the app announces its own messages, so
 // IncrediCard has no region at all. The message still shows.
 export const AppErrorsNotAnnounced: Story = {
   tags: ["!dev"],
-  args: { id: "story-app-errors-quiet", announceErrors: false, defaultValue: FILLED },
+  args: { id: "story-app-errors-quiet", announcements: false, defaultValue: FILLED },
   render: (args) => <AppErrorsHarness {...args} />,
   play: async ({ canvasElement }) => {
     expect(announcer(canvasElement)).toBeNull();
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Decline the card" }));
     await waitFor(() => expect(errorBlock(canvasElement)).toBe("Your card was declined."));
+    expect(announcer(canvasElement)).toBeNull();
+  },
+};
+
+// `processing` from outside, as an app's submit would set it. "Finish with a
+// decline" ends processing and sets the error in the same update, the way
+// an app hearing back from its server would.
+function ProcessingHarness(args: IncrediCardStoryArgs) {
+  const [processing, setProcessing] = useState(Boolean(args.processing));
+  const [errors, setErrors] = useState<IncrediCardErrors>({});
+  return (
+    <div>
+      <IncrediCard {...cardProps(args)} processing={processing} errors={errors} />
+      <button
+        type="button"
+        onClick={() => {
+          setErrors({});
+          setProcessing(true);
+        }}
+      >
+        Start processing
+      </button>
+      <button type="button" onClick={() => setProcessing(false)}>
+        Finish
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setProcessing(false);
+          setErrors({ cardNumber: "Your card was declined." });
+        }}
+      >
+        Finish with a decline
+      </button>
+    </div>
+  );
+}
+
+// Processing turning on is announced with the processing label; turning
+// off announces nothing of IncrediCard's own (the region empties), and a
+// second submit is announced again. An error that arrives as processing
+// ends is announced on its own.
+export const ProcessingAnnounced: Story = {
+  tags: ["!dev"],
+  args: { id: "story-processing-announced", defaultValue: FILLED },
+  render: (args) => <ProcessingHarness {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const region = announcer(canvasElement)!;
+    expect(region.textContent).toBe("");
+
+    await userEvent.click(canvas.getByRole("button", { name: "Start processing" }));
+    await waitFor(() => expect(region.textContent).toBe("Processing…"));
+
+    await userEvent.click(canvas.getByRole("button", { name: "Finish" }));
+    await waitFor(() => expect(region.textContent).toBe(""));
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(region.textContent).toBe("");
+
+    await userEvent.click(canvas.getByRole("button", { name: "Start processing" }));
+    await waitFor(() => expect(region.textContent).toBe("Processing…"));
+
+    await userEvent.click(canvas.getByRole("button", { name: "Finish with a decline" }));
+    await waitFor(() => expect(region.textContent).toBe("Card number: Your card was declined."));
+  },
+};
+
+// A card mounted already processing announces nothing: no one did
+// anything, and a region doesn't announce text it starts with anyway.
+export const ProcessingOnMountNotAnnounced: Story = {
+  tags: ["!dev"],
+  args: { id: "story-processing-on-mount", processing: true, defaultValue: FILLED },
+  render: (args) => <ProcessingHarness {...args} />,
+  play: async ({ canvasElement }) => {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(announcer(canvasElement)!.textContent).toBe("");
+  },
+};
+
+// `announcements={false}` silences processing too.
+export const ProcessingNotAnnounced: Story = {
+  tags: ["!dev"],
+  args: { id: "story-processing-quiet", announcements: false, defaultValue: FILLED },
+  render: (args) => <ProcessingHarness {...args} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Start processing" }));
+    await new Promise((resolve) => setTimeout(resolve, 250));
     expect(announcer(canvasElement)).toBeNull();
   },
 };

@@ -169,7 +169,10 @@ export type IncrediCardLabels = {
    * regardless of motion preference; see either face's
    * `.processingLabel`. Carries the busy state in words rather than
    * leaving it to motion alone, which matters most under reduced motion,
-   * where the spinner is hidden and the flip loop is skipped.
+   * where the spinner is hidden and the flip loop is skipped. It's also
+   * what screen readers hear when `processing` turns on (see
+   * `announcements`), since the label on the card itself is hidden from
+   * them along with the rest of the face.
    *
    * The default ends in a single ellipsis character (U+2026), not three
    * periods: one glyph rather than three, which spaces and wraps
@@ -282,10 +285,13 @@ type IncrediCardOwnProps = {
    * processor's hosted fields follow the processor's own settings, not
    * this. */
   autoComplete?: boolean;
-  /** Visual-only busy indication for a submission your application owns;
-   * this component has no submission flow of its own (see this file's
-   * header comment). Locks every field read-only and dims the card face
-   * while true. */
+  /** Busy indication for a submission your application owns; this
+   * component has no submission flow of its own (see this file's header
+   * comment). Locks every field read-only and dims the card face while
+   * true. When it turns on, `labels.processingLabel` is announced to
+   * screen readers (see `announcements`); nothing is announced when it
+   * turns off, since your app's outcome (an `errors` message, or its own
+   * confirmation) is what comes next. */
   processing?: boolean;
   /** Overrides any subset of the default (English) strings; see
    * `IncrediCardLabels`'s header comment. */
@@ -336,14 +342,21 @@ type IncrediCardOwnProps = {
    * yourself if your button should wait on both. Nor does it turn the
    * card: pass `side` to show a field on the back. */
   errors?: IncrediCardErrors;
-  /** Default true: each new or changed message in `errors` is announced to
-   * screen readers, politely, with its field's label first ("Card number:
-   * Your card was declined."), since it usually arrives when focus is
-   * elsewhere. A message that stays the same isn't announced again. Pass
-   * false if your app announces them itself, so each is announced once.
-   * IncrediCard's own errors aren't announced this way: they appear when a
-   * field is left, and each field announces its own when it's reached. */
-  announceErrors?: boolean;
+  /** Default true: IncrediCard announces, politely, the two changes a
+   * screen-reader user would otherwise miss, since each usually happens
+   * while focus is elsewhere (on your submit button, say):
+   *
+   * - `processing` turning on, as `labels.processingLabel`
+   *   ("Processing…"). Not when the card mounts already processing.
+   * - Each new or changed message in `errors`, with its field's label
+   *   first ("Card number: Your card was declined."). A message that stays
+   *   the same isn't announced again.
+   *
+   * Pass false if your app makes these announcements itself, so each is
+   * heard once. IncrediCard's own errors aren't announced either way: they
+   * appear when a field is left, and each field announces its own when
+   * it's reached. */
+  announcements?: boolean;
   /** The side to show. Whenever it changes, the card turns to that side,
    * the same way the flip control turns it. Leave it unset and the card
    * starts face-up and turns only for the person using it.
@@ -469,7 +482,7 @@ const IncrediCardBase = forwardRef<HTMLFieldSetElement, IncrediCardProps>(
       onCompletionChange,
       onNetworkChange,
       errors,
-      announceErrors = true,
+      announcements = true,
       side,
       onSideChange,
       flippable = true,
@@ -909,20 +922,28 @@ const IncrediCardBase = forwardRef<HTMLFieldSetElement, IncrediCardProps>(
     const expirationError = appErrors.expiration ?? expirationOwnError;
     const cvcError = appErrors.cvc ?? cvcOwnError;
 
-    // Announced, politely, when an app message first shows or changes (see
-    // `announceErrors`). It usually arrives after a submit, with focus
-    // elsewhere, so the field's own `aria-describedby` would go unheard
-    // until someone happened back to it. The region is emptied first and
-    // filled a moment later, so a message set again after being cleared is
-    // announced again, and emptied once no app message shows. Written to
+    // Announced, politely (see `announcements`): `processing` turning on,
+    // and an app message when it first shows or changes. Both usually
+    // happen after a submit, with focus elsewhere: the processing label
+    // lives on the aria-hidden face, and a field's own `aria-describedby`
+    // would go unheard until someone happened back to it. Nothing is
+    // announced when processing turns off; the app's outcome follows. The
+    // region is emptied first and filled a moment later, so the same text
+    // set again (a second submit, a message set again after being cleared)
+    // is announced again, and it's emptied once neither applies. Written to
     // the region directly rather than through state: React renders it
     // empty and never touches its text.
     const announcerRef = useRef<HTMLDivElement>(null);
     const announcedRef = useRef<IncrediCardErrors>({});
+    // Starts at the mount value, so a card mounted already processing
+    // announces nothing.
+    const wasProcessingRef = useRef(processing);
     const appErrorsKey = JSON.stringify(appErrors);
     useEffect(() => {
       const previous = announcedRef.current;
       announcedRef.current = appErrors;
+      const startedProcessing = processing && !wasProcessingRef.current;
+      wasProcessingRef.current = processing;
       const fieldLabels = {
         cardholderName: labels.cardholderNameLabel,
         cardNumber: labels.cardNumberLabel,
@@ -934,20 +955,20 @@ const IncrediCardBase = forwardRef<HTMLFieldSetElement, IncrediCardProps>(
         if (!message || message === previous[field]?.trim()) return [];
         return [`${fieldLabels[field]}: ${/[.!?]$/.test(message) ? message : `${message}.`}`];
       });
+      const messages = startedProcessing ? [labels.processingLabel, ...fresh] : fresh;
       const region = announcerRef.current;
       if (!region) return undefined;
-      if (!Object.values(appErrors).some(Boolean)) {
-        region.textContent = "";
+      if (messages.length === 0) {
+        if (!processing && !Object.values(appErrors).some(Boolean)) region.textContent = "";
         return undefined;
       }
-      if (fresh.length === 0) return undefined;
       region.textContent = "";
       const timer = window.setTimeout(() => {
-        region.textContent = fresh.join(" ");
+        region.textContent = messages.join(" ");
       }, 100);
       return () => window.clearTimeout(timer);
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [appErrorsKey, announceErrors]);
+    }, [appErrorsKey, processing, announcements]);
 
     // "Complete" (see `onCompletionChange`'s doc comment) is every field's
     // already-computed validity combined, not a new check. It is
@@ -1601,7 +1622,7 @@ const IncrediCardBase = forwardRef<HTMLFieldSetElement, IncrediCardProps>(
             </div>
           </div>
         )}
-        {announceErrors ? (
+        {announcements ? (
           <div ref={announcerRef} role="status" className={styles.visuallyHidden} />
         ) : null}
         {activeErrors.length > 0 ? (

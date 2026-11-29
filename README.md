@@ -55,7 +55,7 @@ export function PaymentForm() {
 
 `onNetworkChange` reports the card's network (`"visa"`, `"amex"` and so on, or `null` until the number's prefix names one), for anything of your own that depends on it, such as a brand icon or which cards you accept. With hosted fields, it reports the processor's network back.
 
-`errors` shows your app's own message on a field, such as a decline from your server, in place of IncrediCard's own. It's announced to screen readers unless you pass `announceErrors={false}`.
+`errors` shows your app's own message on a field, such as a decline from your server, in place of IncrediCard's own. It's announced to screen readers, as is `processing` turning on, unless you pass `announcements={false}`.
 
 ```tsx
 const [errors, setErrors] = useState<IncrediCardErrors>({});

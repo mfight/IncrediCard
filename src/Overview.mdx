@@ -70,7 +70,7 @@ A single component renders everything by default: the visual card (front and bac
 
 ### A Submission In Progress
 
-`processing` is a visual-only busy state for a submission your application owns; this component has no submission flow of its own to pause. It dims the card, switches every field to read-only, hides the flip control (a card already turning itself over makes a button offering to flip it read as broken), shows a "Processing…" label in the card's upper-right, and turns the card over on a slow 2-second loop with a spinner on each face.
+`processing` is a busy state for a submission your application owns; this component has no submission flow of its own to pause. It dims the card, switches every field to read-only, hides the flip control (a card already turning itself over makes a button offering to flip it read as broken), shows a "Processing…" label in the card's upper-right, and turns the card over on a slow 2-second loop with a spinner on each face. Screen readers hear "Processing…" when it turns on (see Accessibility).
 
 Under `prefers-reduced-motion` the loop is skipped entirely rather than merely un-animated (snapping between faces every two seconds with no motion connecting them is the worst reading of a setting asking for less movement), and the spinner is hidden, since one that cannot spin is decoration rather than activity. A slow opacity pulse carries the busy state there instead: fading is not movement, so it does not raise the concerns the setting exists for. The label is visible either way.
 
@@ -130,7 +130,7 @@ Under `prefers-reduced-motion` the loop is skipped entirely rather than merely u
 
 ### Showing Your App's Own Errors
 
-`errors` puts your app's own message on a field: a decline from your server, a card you don't accept, a rule of your business. It replaces **IncrediCard**'s message for that field (or the processor's, with `hostedFields`) and looks and reads exactly like one, but it shows at once rather than waiting for the field to be left, since it usually arrives after a submit. It stays until you unset it, typically on the next `onChange`. Each new or changed message is announced to screen readers with its field's label ("Card number: Your card was declined."); pass `announceErrors={false}` if your app announces them itself.
+`errors` puts your app's own message on a field: a decline from your server, a card you don't accept, a rule of your business. It replaces **IncrediCard**'s message for that field (or the processor's, with `hostedFields`) and looks and reads exactly like one, but it shows at once rather than waiting for the field to be left, since it usually arrives after a submit. It stays until you unset it, typically on the next `onChange`. Each new or changed message is announced to screen readers with its field's label ("Card number: Your card was declined."); pass `announcements={false}` if your app announces them itself.
 
 `errors` doesn't change `onCompletionChange`, which stays a format check, and it doesn't turn the card: pass `side="back"` if the message is for the security code on the back.
 
@@ -457,7 +457,11 @@ The real OS-level setting (macOS: Accessibility > Display; Windows: Settings > A
 
 Each field's `errorText` is still real and still associated via `aria-describedby`, visually hidden (not removed), the same technique this component uses for a suppressed helper text. A screen-reader user reaching an invalid field still hears its specific error the moment they focus it; the plain, non-`aria-live` block of consolidated error text below the card is an *additional* affordance for sighted users, not a replacement for that per-field association.
 
-Your app's own messages (`errors`) are the exception, because they usually arrive after a submit, when focus has moved off the card and no one would reach the field to hear them. A visually hidden polite status region announces each one when it first shows or changes, with the field's label first ("Card number: Your card was declined."), and stays quiet while it's unchanged. `announceErrors={false}` removes the region, for an app that announces its own messages, so each is heard once.
+Your app's own messages (`errors`) are the exception, because they usually arrive after a submit, when focus has moved off the card and no one would reach the field to hear them. A visually hidden polite status region announces each one when it first shows or changes, with the field's label first ("Card number: Your card was declined."), and stays quiet while it's unchanged.
+
+The same region announces `processing` turning on, with the processing label ("Processing…"), since the label on the card is part of the face that screen readers skip, and a read-only field alone doesn't say why. Nothing is announced when it turns off: what comes next is your app's outcome, an `errors` message or your own confirmation. A card that mounts already processing announces nothing. The card isn't marked `aria-busy`, since a screen reader can hold back changes inside a busy element, including this region's.
+
+`announcements={false}` removes the region, for an app that makes these announcements itself, so each is heard once.
 
 ## Design Rationale
 
